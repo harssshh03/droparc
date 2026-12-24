@@ -1,0 +1,12 @@
+node_modules
+.next
+target
+dist
+.env*.local
+target
+dist
+gen
+
+# MSIX build output
+apps/desktop/msix/staging/
+apps/desktop/msix/*.msix

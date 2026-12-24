@@ -1,0 +1,33 @@
+[package]
+name = "droparc-engine"
+version = "0.1.0"
+edition = "2021"
+description = "Fluxo local conversion engine (no network, no shell)"
+
+[dependencies]
+image = { version = "0.25", default-features = false, features = ["png", "jpeg", "webp", "bmp", "tiff", "gif", "ico"] }
+csv = "1"
+flate2 = "1"
+pulldown-cmark = { version = "0.12", default-features = false, features = ["html"] }
+calamine = "0.37.0"
+krilla = "0.8.2"
+fontdb = "0.24.0"
+scraper = "0.27.0"
+ego-tree = "0.11.0"
+encoding_rs = "0.8.42"
+rustybuzz = "0.20.1"
+ttf-parser = "0.25.1"
+tar = "0.4.46"
+zip = { version = "9.0.5", default-features = false, features = ["deflate"] }
+hayro = "0.8.0"
+pdf-extract = "0.12.1"
+rust_xlsxwriter = "0.100.0"
+roxmltree = "0.21.1"
+
+[dev-dependencies]
+tempfile = "3"
+
+[features]
+default = []
+svg-resvg = []
+vector-pdf = []

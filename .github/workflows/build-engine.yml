@@ -1,0 +1,46 @@
+name: Build droparc-engine Helper
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - "crates/engine/**"
+      - ".github/workflows/build-engine.yml"
+
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: windows-latest
+            target: x86_64-pc-windows-msvc
+            bin: droparc-engine.exe
+            artifact: droparc-engine-windows-amd64
+          - os: macos-latest
+            target: aarch64-apple-darwin
+            bin: droparc-engine
+            artifact: droparc-engine-darwin-arm64
+          - os: macos-latest
+            target: x86_64-apple-darwin
+            bin: droparc-engine
+            artifact: droparc-engine-darwin-amd64
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: ${{ matrix.target }}
+      - name: Run engine tests
+        run: cargo test -p droparc-engine
+      - name: Build droparc-engine release binary
+        run: cargo build -p droparc-engine --bin droparc-engine --release --target ${{ matrix.target }}
+      - name: Stage binary
+        shell: bash
+        run: |
+          mkdir -p out
+          cp "target/${{ matrix.target }}/release/${{ matrix.bin }}" "out/${{ matrix.bin }}"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.artifact }}
+          path: out/${{ matrix.bin }}

@@ -1,0 +1,136 @@
+@import "tailwindcss";
+:root {
+  color-scheme: light;
+  --bg: #f6f6f5;
+  --card: #fff;
+  --line: #e4e4e4;
+  --ink: #111;
+  --mute: #6b6b6b;
+  --acc: #f4573f;
+  --seg: #f6f6f5;
+  --segline: #d2d2d2;
+  --disc: #e8e8e8;
+}
+html {
+  scroll-behavior: smooth;
+}
+body {
+  background: var(--bg);
+  color: var(--ink);
+  font-family: var(--font-geist-sans), system-ui, sans-serif;
+  -webkit-font-smoothing: antialiased;
+}
+.card {
+  background: var(--card);
+  border: 1px solid var(--line);
+  border-radius: 16px;
+}
+.glass {
+  background: color-mix(in srgb, var(--card) 70%, transparent);
+  backdrop-filter: blur(20px);
+  border: 1px solid color-mix(in srgb, var(--line) 80%, transparent);
+}
+.mute {
+  color: var(--mute);
+}
+.keycap {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 6px;
+  width: 84px;
+  padding: 8px 10px;
+  border-radius: 10px;
+  font-size: 11px;
+  background: var(--card);
+  border: 1px solid var(--line);
+  box-shadow: 0 2px 0 var(--line);
+  transition:
+    transform 0.1s,
+    box-shadow 0.1s;
+}
+.keycap .s {
+  font-size: 15px;
+  line-height: 1;
+}
+.keycap[aria-pressed="true"] {
+  transform: translateY(2px);
+  box-shadow: none;
+  background: var(--seg);
+}
+.disc {
+  fill: var(--disc);
+  stroke: var(--line);
+}
+.segb {
+  fill: var(--segline);
+  stroke: var(--segline);
+  stroke-width: 31;
+  stroke-linejoin: round;
+  cursor: pointer;
+}
+.seg {
+  fill: var(--seg);
+  stroke: var(--seg);
+  stroke-width: 28;
+  stroke-linejoin: round;
+  cursor: pointer;
+  transition:
+    fill 0.15s,
+    stroke 0.15s;
+}
+.seg.on {
+  fill: var(--acc);
+  stroke: var(--acc);
+}
+.t {
+  fill: var(--ink);
+  font-size: 21px;
+  font-weight: 700;
+  pointer-events: none;
+  letter-spacing: -0.01em;
+}
+.pill {
+  fill: var(--card);
+  stroke: var(--line);
+  filter: drop-shadow(0 3px 6px rgb(0 0 0 / 0.12));
+}
+.t.on,
+.ic.on {
+  fill: #fff;
+  color: #fff;
+}
+.ic {
+  color: var(--ink);
+  pointer-events: none;
+}
+.chip {
+  background: var(--card);
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  box-shadow: 0 6px 16px -10px rgb(0 0 0 / 0.4);
+}
+.tile {
+  display: grid;
+  place-items: end center;
+  width: 46px;
+  height: 58px;
+  padding-bottom: 7px;
+  border-radius: 6px;
+  background: var(--card);
+  border: 1px solid var(--line);
+  font-size: 9px;
+  font-weight: 700;
+  box-shadow: 0 4px 10px -6px rgb(0 0 0 / 0.35);
+}
+:focus-visible {
+  outline: 2px solid var(--acc);
+  outline-offset: 2px;
+}
+@media (prefers-reduced-motion: reduce) {
+  * {
+    transition: none !important;
+    animation: none !important;
+    scroll-behavior: auto !important;
+  }
+}
