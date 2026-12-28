@@ -1,4 +1,4 @@
-# Status: version 0.3.0
+# Status: version 0.4.0
 
 28 December 2026. Windows only; macOS comes later.
 
@@ -8,20 +8,21 @@
 |---|---|
 | Conversions: pictures, PDF, documents, spreadsheets, subtitles, archives | Automatic tests |
 | Picture tools, PDF tools, reading text and QR codes, file actions | Automatic tests |
-| Every window | Opened in the real app |
-| Drawing, stickers, crop, redact, page sorting, signing, trim handles | Pointer tests in a browser with a stand-in backend |
-| Undo, history, settings carried over from 0.2 | Real app |
+| Main window, wheel notes, tool panels, floating files, quick panel, screen stickers | Opened and used in the real app |
+| Drawing, stickers, crop, redact, page sorting, signing, trim handles, the three wheels | Pointer tests in a browser with a stand-in backend |
+| A real mouse drag onto the wheel | Once, from a small test window. The new file appeared next to the original. |
 
 ## Not tested yet
 
 | Part | Why |
 |---|---|
+| Dragging from File Explorer itself | Needs a person at the PC |
 | Video and audio on real files | ffmpeg wasn't installed. Only the calculations behind it are tested. |
 | PowerPoint to PDF or pictures | LibreOffice wasn't installed |
-| Dragging from File Explorer onto the wheel | Needs a real mouse |
-| Dragging out of the shelf, the share window, picking a colour | Need a person at the PC |
+| Dragging floating files out, the share window, picking a colour | Need a person at the PC |
 | Installing the helpers from the app | Changes the PC |
-| Store package (MSIX) | Not built |
+| Running the Store package (MSIX) | Built, not installed |
+| The website | Its missing files are back, but it hasn't been built since |
 
 `TEST.md` has the steps for these.
 
@@ -35,6 +36,6 @@
 
 ## To do
 
-- The website (`apps/web`) can't be built: `package.json` and several components are missing.
+- The Store listing is still registered as Fluxo (`msix/identity.json` and the names in the manifest). Reserve "DropArc" in Partner Center, then change them.
 - `desktop-go` is an older prototype that doesn't match this version.
-- The Store listing is still registered as Fluxo (`msix/identity.json`, manifest names). Change it in Partner Center first.
+- `vendor/wry` is a copy of a library with one fix: a dropped file is reported as copied, never as moved. Remove it once wry does this itself.

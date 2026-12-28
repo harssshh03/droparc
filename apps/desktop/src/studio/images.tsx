@@ -128,15 +128,15 @@ export function ImageCutout() {
 
 /** Soft mixes of four corner colours, then plain ones */
 const MESHES = [
-  ["#ffd3a8", "#ff9a8b", "#ffe9d2", "#f76e8e"],
+  ["#c9f5e6", "#7fd8c4", "#fff6d6", "#4fb3bf"],
   ["#c9e4ff", "#a7b8ff", "#e9f4ff", "#c79bff"],
-  ["#d7f7e0", "#8fdcc4", "#f4ffe0", "#5bb8c9"],
+  ["#ffd3a8", "#ff9a8b", "#ffe9d2", "#f76e8e"],
   ["#ffd9ec", "#e7a8f0", "#fff0e0", "#9fb4ff"],
   ["#2b3a67", "#6a4c93", "#162447", "#c06c84"],
   ["#fff3c4", "#ffd06b", "#fffbe8", "#ff9f68"],
   ["#f4f4f7", "#dfe3ec", "#ffffff", "#cfd5e2"],
 ];
-const PLAINS = ["#ffffff", "#eceef2", "#16181d", "#d92d55", "#2f6fed", "#f4b63f"];
+const PLAINS = ["#ffffff", "#eceef2", "#16181d", "#0b7d77", "#2f6fed", "#f4b63f"];
 
 /** Paints the same four corner mix as the saved file, small and stretched. */
 export function mesh(colors: string[], n = 32) {

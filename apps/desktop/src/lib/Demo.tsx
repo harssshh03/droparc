@@ -48,22 +48,22 @@ export function Demo({ wheel, keyLabel, onNext }: { wheel: number; keyLabel: str
       )}
       <kbd className={`key absolute bottom-1 left-1/2 !h-8 -translate-x-1/2 !px-3.5 font-sans !text-[13px] transition-all duration-150 ${step === 2 ? "translate-y-0.5 !border-b !border-acc !bg-acc text-white" : step === 1 ? "" : "opacity-0"}`}>{keyLabel}</kbd>
       <div className="absolute top-0 left-0 transition-transform duration-500 ease-[cubic-bezier(0.4,0,0.2,1)]" style={{ transform: `translate(${x}px, ${y}px)` }}>
-        {held && <span className="absolute -top-5 -left-7 block h-9 w-11 rounded-md opacity-75 shadow-[0_2px_6px_rgb(30_10_20/0.3)]" style={{ background: SCENE }} />}
+        {held && <span className="absolute -top-5 -left-7 block h-9 w-11 rounded-md opacity-75 shadow-[0_2px_6px_rgb(8_30_32/0.3)]" style={{ background: SCENE }} />}
         <svg width="20" height="24" viewBox="0 0 20 24" className="absolute top-1 left-1 drop-shadow-[0_1px_1px_rgb(0_0_0/0.35)]">
-          <path d="M1.5 1.5v17l4.4-4 2.9 6.6 3-1.3-2.9-6.5h6z" fill="#fff" stroke="#1f1a1d" strokeWidth="1.4" strokeLinejoin="round" />
+          <path d="M1.5 1.5v17l4.4-4 2.9 6.6 3-1.3-2.9-6.5h6z" fill="#fff" stroke="#15201f" strokeWidth="1.4" strokeLinejoin="round" />
         </svg>
       </div>
     </div>
   );
 }
 
-const SCENE = "radial-gradient(circle at 74% 28%, #fff2c9 0 9%, transparent 10%), linear-gradient(168deg, #ffb48a 0 46%, #e9657f 47% 66%, #8a3d6b 67%)";
+const SCENE = "radial-gradient(circle at 74% 28%, #ffd65e 0 9%, transparent 10%), linear-gradient(168deg, #bfe6f5 0 46%, #58b99a 47% 66%, #1f7f74 67%)";
 
 function Picture({ name, x, y, dim, fresh, zip }: { name: string; x: number; y: number; dim?: boolean; fresh?: boolean; zip?: boolean }) {
   return (
     <div className="absolute w-24 text-center" style={{ left: x - 48, top: y - 34 }}>
       <div className={`${fresh ? "bloom" : ""} ${dim ? "opacity-45" : ""}`}>
-        <div className="mx-auto grid h-14 w-[70px] place-items-center rounded-lg border-2 border-white text-[13px] font-bold text-white shadow-[0_2px_8px_rgb(30_10_20/0.22)]" style={{ background: zip ? "#8d8790" : SCENE }}>
+        <div className="mx-auto grid h-14 w-[70px] place-items-center rounded-lg border-2 border-white text-[13px] font-bold text-white shadow-[0_2px_8px_rgb(8_30_32/0.22)]" style={{ background: zip ? "#8d8790" : SCENE }}>
           {zip && "ZIP"}
         </div>
         <div className="mt-1.5 truncate text-[12px] font-medium">{name}</div>

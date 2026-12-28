@@ -13,7 +13,7 @@ These need a real mouse, a real desktop or a helper program.
 
 **Wheel**
 - [ ] Drag a file in Explorer with a mouse, tap Shift: the wheel opens at the pointer. Same with a touchpad, and from the Desktop.
-- [ ] Drop on PDF: the new file appears next to the original. Undo removes it.
+- [ ] Drop on PDF: the new file appears next to the original, and the original is still there. Undo removes the new one.
 - [ ] Ctrl opens Tools, Alt opens Files. Tapping another key switches. Drop in the middle: nothing happens.
 - [ ] Ctrl or Shift held before the drag (selecting files) doesn't open a wheel.
 - [ ] Near a screen edge, and on a second monitor with different scaling.
