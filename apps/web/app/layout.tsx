@@ -8,7 +8,8 @@ export const metadata: Metadata = {
   title: "DropArc: drag a file, tap a key, drop",
   description: about,
   openGraph: { title: "DropArc", description: about, type: "website" },
-  icons: { icon: "/logo.svg", apple: "/logo.png" },
+  // Raise the number when the logo changes: browsers keep the old tab icon otherwise.
+  icons: { icon: "/logo.svg?v=2", apple: "/logo.png?v=2" },
 };
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {

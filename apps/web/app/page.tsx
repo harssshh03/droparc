@@ -1,10 +1,13 @@
-import { KINDS } from "../lib/features";
+import { Heart, Plus } from "lucide-react";
+import { Finder } from "./finder";
 import HeroVideo from "./hero-video";
 import { SoundToggle } from "./sound";
 import { TryIt } from "./try";
 
 const env = process.env;
 const STORE_URL = env.NEXT_PUBLIC_STORE_URL || "https://apps.microsoft.com/detail/9P1T49TV1MCH";
+
+const SUPPORT_URL = env.NEXT_PUBLIC_SUPPORT_URL || "https://checkout.dodopayments.com/buy/pdt_0NsLblHXHb81Wuu1Rjo2r?quantity=1";
 
 const faq: [string, string][] = [
   ["Is it free?", "Yes. No account and no subscription."],
@@ -42,7 +45,7 @@ export default function Home() {
             DropArc
           </a>
           <nav className="ml-auto flex items-center gap-5 text-sm text-mute">
-            {[["Wheels", "#wheels"], ["Formats", "#formats"], ["FAQ", "#faq"]].map(([name, to]) => (
+            {[["Wheels", "#wheels"], ["Formats", "#formats"], ["FAQ", "#faq"], ["Support", "#support"]].map(([name, to]) => (
               <a key={to} href={to} className="hover:text-ink max-sm:hidden" data-cuelume-navigate>
                 {name}
               </a>
@@ -79,47 +82,48 @@ export default function Home() {
 
         <section id="formats" className="scroll-mt-20 pb-24">
           <h2>Formats</h2>
-          <p className="sub">Everything it opens, and what it can turn it into.</p>
-          <div className="border-t border-line">
-            {KINDS.map((k) => (
-              <div key={k.id} className="grid gap-x-6 gap-y-1 border-b border-line py-4 text-[15px] md:grid-cols-[150px_1fr_1fr]">
-                <span className="font-semibold">{k.name}</span>
-                <span className="text-mute">
-                  {k.reads}
-                  {k.needs && <span className="block text-[13px]">{k.needs}</span>}
-                </span>
-                <span>{k.to.join(", ")}</span>
-              </div>
-            ))}
-          </div>
+          <p className="sub">Pick the file you have. See what it can become.</p>
+          <Finder />
         </section>
 
         <section id="faq" className="scroll-mt-20 pb-24">
           <h2 className="mb-6">Questions</h2>
-          <div className="border-t border-line">
+          <div className="space-y-2.5">
             {faq.map(([q, a]) => (
-              <details key={q} className="border-b border-line">
-                <summary data-cuelume-open className="cursor-pointer py-4 font-medium">
+              <details key={q} className="ask">
+                <summary data-cuelume-open className="flex cursor-pointer items-center justify-between gap-4 px-5 py-4 font-medium">
                   {q}
+                  <Plus size={18} strokeWidth={1.8} className="shrink-0 text-mute" />
                 </summary>
-                <p className="max-w-2xl pb-5 text-[15px] leading-relaxed text-mute">{a}</p>
+                <p className="max-w-2xl px-5 pb-5 text-[15px] leading-relaxed text-mute">{a}</p>
               </details>
             ))}
           </div>
         </section>
 
-        <section id="download" className="scene mb-16 flex scroll-mt-20 flex-col items-center rounded-[28px] px-6 py-16 text-center">
-          <img src="/logo.svg" alt="" width={96} height={96} className="drop-shadow-[0_14px_20px_rgb(24_24_27/0.3)]" />
+        <section id="download" className="scene flex scroll-mt-20 flex-col items-center rounded-[28px] px-6 py-16 text-center">
+          <img src="/logo.svg" alt="" width={96} height={96} className="drop-shadow-[0_10px_14px_rgb(24_24_27/0.18)]" />
           <h2 className="mt-6 mb-7">Try it on your next file</h2>
           <Get>Get it for Windows</Get>
           {env.NEXT_PUBLIC_VERSION && <p className="mt-4 text-sm text-mute">Version {env.NEXT_PUBLIC_VERSION}</p>}
         </section>
+
+        <section id="support" className="card my-16 flex scroll-mt-24 flex-wrap items-center justify-between gap-x-8 gap-y-5 p-7 md:p-9">
+          <div>
+            <h3 className="text-xl font-semibold tracking-tight">DropArc is free</h3>
+            <p className="mt-1.5 text-[15px] text-mute">If DropArc saves you time, you can support its developer. One time, any amount.</p>
+          </div>
+          <a href={SUPPORT_URL} target="_blank" rel="noreferrer" data-cuelume-tap className="get soft">
+            <Heart size={17} strokeWidth={2} />
+            Support
+          </a>
+        </section>
       </main>
 
-      <footer className="flex flex-wrap items-center justify-center gap-x-6 gap-y-2 border-t border-line px-5 py-8 text-sm text-mute">
+      <footer className="flex flex-wrap items-center justify-center gap-x-6 gap-y-2 px-5 pb-10 text-sm text-mute">
         <span>DropArc for Windows. macOS is coming later.</span>
         {env.NEXT_PUBLIC_REPO_URL && <a href={env.NEXT_PUBLIC_REPO_URL}>GitHub</a>}
-        <a href={env.NEXT_PUBLIC_BUYMEACOFFEE_URL || "https://www.buymeacoffee.com/harssh"} target="_blank" rel="noreferrer" className="font-medium text-acc hover:underline">
+        <a href={env.NEXT_PUBLIC_BUYMEACOFFEE_URL || "https://www.buymeacoffee.com/harssh"} target="_blank" rel="noreferrer" className="hover:text-ink">
           Buy me a coffee
         </a>
       </footer>

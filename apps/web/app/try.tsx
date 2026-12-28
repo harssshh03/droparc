@@ -1,7 +1,7 @@
 "use client";
 import { useState } from "react";
 import { play } from "cuelume";
-import { FILE_ACTIONS, KINDS, type Slice } from "../lib/features";
+import { FILE_ACTIONS, KINDS, targetsOf, type Slice } from "../lib/features";
 import { Disc } from "./disc";
 
 const WHEELS = [
@@ -17,7 +17,7 @@ export function TryIt() {
   const [over, setOver] = useState(0);
   // The app does the same: files without tools go straight to the file wheel.
   const at = wheel === 1 && !kind.tools.length ? 2 : wheel;
-  const slices: Slice[] = at === 0 ? kind.to.slice(0, 8).map((t) => ({ label: t, hint: `Saves a ${t} next to the original` })) : at === 1 ? kind.tools : FILE_ACTIONS;
+  const slices: Slice[] = at === 0 ? targetsOf(kind, kind.file.split(".")[1].toUpperCase()).slice(0, 8).map((t) => ({ label: t, hint: `Saves a ${t} next to the original` })) : at === 1 ? kind.tools : FILE_ACTIONS;
   const hover = (i: number) => {
     if (i !== over) play("select", { emphasis: "subtle" });
     setOver(i);

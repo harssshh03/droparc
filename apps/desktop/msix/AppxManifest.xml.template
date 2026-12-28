@@ -9,7 +9,7 @@
   <Identity Name="{{NAME}}" Publisher="{{PUBLISHER}}" Version="{{VERSION}}" ProcessorArchitecture="x64" />
 
   <Properties>
-    <DisplayName>Fluxo File Converter</DisplayName>
+    <DisplayName>DropArc</DisplayName>
     <PublisherDisplayName>{{PUBLISHER_DISPLAY}}</PublisherDisplayName>
     <Logo>Assets\StoreLogo.png</Logo>
   </Properties>
@@ -22,10 +22,11 @@
     <Resource Language="en-us" />
   </Resources>
 
+  <!-- The Ids "Fluxo" and "FluxoStartup" are never shown. They stay, so pins and the startup choice survive the update. -->
   <Applications>
     <Application Id="Fluxo" Executable="droparc-desktop.exe" EntryPoint="Windows.FullTrustApplication">
       <uap:VisualElements
-        DisplayName="Fluxo"
+        DisplayName="DropArc"
         Description="Convert files from File Explorer: drag a file, tap Shift, drop it on a format."
         BackgroundColor="transparent"
         Square150x150Logo="Assets\Square150x150Logo.png"
@@ -34,7 +35,7 @@
       </uap:VisualElements>
       <Extensions>
         <desktop:Extension Category="windows.startupTask" Executable="droparc-desktop.exe" EntryPoint="Windows.FullTrustApplication">
-          <desktop:StartupTask TaskId="FluxoStartup" Enabled="true" DisplayName="Fluxo" />
+          <desktop:StartupTask TaskId="FluxoStartup" Enabled="true" DisplayName="DropArc" />
         </desktop:Extension>
       </Extensions>
     </Application>
