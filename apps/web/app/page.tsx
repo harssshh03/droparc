@@ -38,7 +38,7 @@ const Get = ({ children }: { children: string }) => (
 export default function Home() {
   return (
     <>
-      <header className="sticky top-0 z-10 bg-bg/80 backdrop-blur-xl">
+      <header className="top sticky top-0 z-10 bg-bg">
         <div className="mx-auto flex h-16 max-w-5xl items-center gap-6 px-5">
           <a href="#" className="flex items-center gap-2.5 text-lg font-semibold tracking-tight" data-cuelume-navigate>
             <img src="/logo.svg" alt="" width={32} height={32} />
