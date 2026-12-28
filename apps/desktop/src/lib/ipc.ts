@@ -14,7 +14,6 @@ export type Settings = {
   tools_key: WheelKey;
   files_key: WheelKey;
   panel_shortcut: string;
-  sticker_shortcut: string;
   output_folder: string | null;
   quality: number;
   pdf_dpi: number;
@@ -26,7 +25,6 @@ export type HistoryItem = { input: string; action: string; output: string; times
 export type Helper = { id: string; name: string; installed: boolean; unlocks: string };
 export type Area = { page?: number; x: number; y: number; w: number; h: number };
 export type Op = { op: string; [k: string]: unknown };
-export type StickerItem = { id: string; art: string; color: string | null; x: number; y: number; size: number; angle: number };
 
 let jobs = 1;
 

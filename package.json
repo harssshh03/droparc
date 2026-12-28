@@ -4,7 +4,6 @@
   "scripts": {
     "dev:web": "pnpm --filter web dev",
     "build:web": "pnpm --filter web build",
-    "lint": "pnpm --filter web lint",
     "typecheck": "pnpm --filter web typecheck",
     "dev:desktop": "pnpm --filter desktop tauri dev",
     "build:desktop": "pnpm --filter desktop tauri build",

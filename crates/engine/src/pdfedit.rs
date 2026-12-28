@@ -291,7 +291,7 @@ pub struct Stamp {
     pub png: Vec<u8>,
 }
 
-/// Places signatures, text, ticks and stickers on pages.
+/// Places signatures, text and ticks on pages.
 pub fn stamp(input: &Path, stamps: &[Stamp]) -> Res<PathBuf> {
     if stamps.is_empty() {
         return Err("Add a signature or some text first".into());

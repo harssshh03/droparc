@@ -24,10 +24,6 @@ These need a real mouse, a real desktop or a helper program.
 - [ ] Sign a PDF, then open it in another reader.
 - [ ] Merge and reorder by dragging.
 
-**Stickers**
-- [ ] Ctrl+Shift+S: add, move, turn, resize. Done: clicks reach the app underneath.
-- [ ] Restart DropArc: the stickers are still there.
-
 **Quick panel**
 - [ ] Ctrl+Shift+Space from another app. Try each key.
 - [ ] Clipboard history stays empty after copying from a password manager.

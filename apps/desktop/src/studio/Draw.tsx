@@ -1,11 +1,7 @@
-import { ArrowUpRight, Check, Circle, Highlighter, ImagePlus, MousePointer2, Pencil, Redo2, Signature, Square, Sticker, Trash2, Type, Undo2, type LucideIcon } from "lucide-react";
+import { ArrowUpRight, Check, Circle, Highlighter, MousePointer2, Pencil, Redo2, Signature, Square, Trash2, Type, Undo2, type LucideIcon } from "lucide-react";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { flushSync } from "react-dom";
 import { createRoot } from "react-dom/client";
-import { pickFiles } from "../lib/actions";
-import { imageUrl } from "../lib/ipc";
-import { ART, COLORS, stickerUrl } from "../lib/stickers";
-import { StickerTray } from "../lib/StickerTray";
 import { Labelled, Slider, Swatches } from "../lib/ui";
 import { uid } from "../lib/util";
 
@@ -15,9 +11,9 @@ export type Item = { id: string; x: number; y: number; w: number; h: number; ang
   | { is: "arrow"; flip: [boolean, boolean] }
   | { is: "box" | "oval" }
   | { is: "text"; text: string }
-  | { is: "pic"; src: string; art?: string }
+  | { is: "pic"; src: string }
 );
-type Tool = "select" | "pen" | "marker" | "arrow" | "box" | "oval" | "text" | "sticker" | "sign";
+type Tool = "select" | "pen" | "marker" | "arrow" | "box" | "oval" | "text" | "sign";
 
 const TOOLS: [Tool, string, LucideIcon][] = [
   ["select", "Move", MousePointer2],
@@ -27,9 +23,9 @@ const TOOLS: [Tool, string, LucideIcon][] = [
   ["box", "Box", Square],
   ["oval", "Circle", Circle],
   ["text", "Text", Type],
-  ["sticker", "Stickers", Sticker],
   ["sign", "Signature", Signature],
 ];
+const COLORS = ["#ef4b5f", "#ff7a3d", "#ffc53d", "#5dbb63", "#45b8d8", "#3b7bff", "#9b7bff", "#ff8fb8", "#2b2a33", "#ffffff"];
 // A system font, so text looks the same on screen and in the saved picture.
 const FONT = "'Segoe UI', sans-serif";
 const LINE = 1.28;
@@ -106,7 +102,7 @@ export async function render(items: Item[], w: number, h: number, base?: string,
   if (base) g.drawImage(await loadImg(await toDataUrl(base)), 0, 0, c.width, c.height);
   const holder = document.createElementNS("http://www.w3.org/2000/svg", "g");
   const root = createRoot(holder);
-  // One at a time, so a big sticker can't delay the rest into being skipped.
+  // One at a time, so a big picture can't delay the rest into being skipped.
   for (const it of items) {
     flushSync(() =>
       root.render(
@@ -152,10 +148,8 @@ export function useDraw(start: Tool = "pen") {
   const [color, setColor] = useState("#ef4b5f");
   const [line, setLine] = useState(6);
   const [sel, setSel] = useState<string | null>(null);
-  const [art, setArt] = useState<string | null>(null);
-  const [artColor, setArtColor] = useState<string | null>(null);
   const [typing, setTyping] = useState<string | null>(null);
-  return { tool, setTool, color, setColor, line, setLine, sel, setSel, art, setArt, artColor, setArtColor, typing, setTyping };
+  return { tool, setTool, color, setColor, line, setLine, sel, setSel, typing, setTyping };
 }
 type DrawState = ReturnType<typeof useDraw>;
 
@@ -189,12 +183,6 @@ export function DrawSheet({ w, h, sheet, d }: { w: number; h: number; sheet: She
     sheet.set([...items, it]);
     d.setSel(it.id);
   };
-  const addPic = async (src: string, cx: number, cy: number, art?: string, size = 220 * unit) => {
-    const i = await loadImg(src);
-    const k = size / Math.max(i.naturalWidth, i.naturalHeight, 1);
-    const [iw, ih] = [i.naturalWidth * k, i.naturalHeight * k];
-    add({ id: uid(), is: "pic", src, art, x: cx - iw / 2, y: cy - ih / 2, w: iw, h: ih, angle: 0, color: d.color, line: 0 });
-  };
 
   const down = (e: React.PointerEvent) => {
     if (e.button !== 0) return;
@@ -202,10 +190,6 @@ export function DrawSheet({ w, h, sheet, d }: { w: number; h: number; sheet: She
     const [x, y] = point(e);
     const base = { id: uid(), angle: 0, color: d.color, line: d.line * unit };
     if (d.tool === "select" || d.tool === "sign") return d.setSel(null);
-    if (d.tool === "sticker") {
-      if (d.art) void addPic(stickerUrl(d.art, d.artColor), x, y, d.art);
-      return;
-    }
     if (d.tool === "text") {
       e.preventDefault();
       const size = Math.max(18, d.line * 5) * unit;
@@ -362,13 +346,13 @@ export function DrawTools({ d, sheet, w, h, only }: { d: DrawState; sheet: Sheet
     d.setColor(color);
     if (chosen && chosen.is !== "pic") sheet.set(sheet.items.map((i) => (i === chosen ? { ...i, color } : i)));
   };
-  const place = async (src: string, art?: string, size = 260 * unit) => {
+  const place = async (src: string) => {
     const i = await loadImg(src);
-    const k = size / Math.max(i.naturalWidth, i.naturalHeight, 1);
+    const k = (300 * unit) / Math.max(i.naturalWidth, i.naturalHeight, 1);
     const [iw, ih] = [i.naturalWidth * k, i.naturalHeight * k];
     const id = uid();
     const off = (sheet.items.length % 5) * 24 * unit;
-    sheet.set([...sheet.items, { id, is: "pic", src, art, x: (w - iw) / 2 + off, y: (h - ih) / 2 + off, w: iw, h: ih, angle: 0, color: d.color, line: 0 }]);
+    sheet.set([...sheet.items, { id, is: "pic", src, x: (w - iw) / 2 + off, y: (h - ih) / 2 + off, w: iw, h: ih, angle: 0, color: d.color, line: 0 }]);
     d.setSel(id);
     d.setTool("select");
   };
@@ -382,23 +366,8 @@ export function DrawTools({ d, sheet, w, h, only }: { d: DrawState; sheet: Sheet
           </button>
         ))}
       </div>
-      {d.tool === "sticker" ? (
-        <StickerTray
-          columns={4}
-          color={d.artColor}
-          onColor={(c) => {
-            d.setArtColor(c);
-            if (chosen?.is === "pic" && chosen.art && chosen.art in ART) sheet.set(sheet.items.map((i) => (i === chosen ? { ...chosen, src: stickerUrl(chosen.art!, c) } : i)));
-          }}
-          onPick={(a) => place(stickerUrl(a, d.artColor), a)}
-          extra={
-            <button className="btn sm" onClick={() => pickFiles("image").then(async (p) => p[0] && place(await toDataUrl(await imageUrl(p[0], 1600))))}>
-              <ImagePlus size={15} /> Yours
-            </button>
-          }
-        />
-      ) : d.tool === "sign" ? (
-        <SignPad onUse={(src) => place(src, undefined, 300 * unit)} />
+      {d.tool === "sign" ? (
+        <SignPad onUse={(src) => place(src)} />
       ) : (
         <>
           <Labelled label="Colour">

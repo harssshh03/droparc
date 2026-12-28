@@ -381,7 +381,7 @@ export function ImageDraw() {
         </Stage>
       }
     >
-      <DrawTools d={d} sheet={sheet} w={dim[0]} h={dim[1]} only={["select", "pen", "marker", "arrow", "box", "oval", "text", "sticker"]} />
+      <DrawTools d={d} sheet={sheet} w={dim[0]} h={dim[1]} only={["select", "pen", "marker", "arrow", "box", "oval", "text"]} />
     </Pane>
   );
 }

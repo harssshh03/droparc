@@ -1,259 +1,128 @@
-import { CATS } from "../lib/registry";
-import { ActionsSection, Formats } from "./wheel";
-import { SoundToggle } from "./sound";
+import { KINDS } from "../lib/features";
 import HeroVideo from "./hero-video";
+import { SoundToggle } from "./sound";
+import { TryIt } from "./try";
 
 const env = process.env;
-const STORE_URL =
-  env.NEXT_PUBLIC_STORE_URL || "https://apps.microsoft.com/detail/9P1T49TV1MCH";
-const DOWNLOAD_URL = env.NEXT_PUBLIC_DOWNLOAD_URL;
-const GET_URL = STORE_URL || DOWNLOAD_URL || "#download";
+const STORE_URL = env.NEXT_PUBLIC_STORE_URL || "https://apps.microsoft.com/detail/9P1T49TV1MCH";
 
 const faq: [string, string][] = [
-  ["Is DropArc free?", "Yes. No account, no subscription and no paid API."],
-  [
-    "Does conversion work offline?",
-    "Yes. Files are converted on your PC and the conversion needs no internet connection.",
-  ],
-  [
-    "Does it upload files?",
-    "No. There is no cloud upload. Your files never leave your computer.",
-  ],
-  [
-    "How do I use it?",
-    "Open DropArc once and press Start. It then runs quietly in the system tray. In File Explorer, drag a file and tap Shift to convert it, Ctrl for tools or Alt for file actions.",
-  ],
-  [
-    "Which formats are supported?",
-    "See the table above. Most work right away. Video and audio use ffmpeg, slides use LibreOffice, and HEIC or AVIF use Microsoft's codec. All are free, and DropArc helps you install them.",
-  ],
+  ["Is it free?", "Yes. No account and no subscription."],
+  ["Are my files uploaded?", "No. Everything happens on your PC and works without internet."],
+  ["What happens to the original?", "It stays as it is. The new file is saved next to it, or in a folder you choose, and you can undo it."],
+  ["Do I need anything else?", "Not for most files. Video and audio use ffmpeg, slides use LibreOffice, and HEIC photos use Microsoft's codec. All are free, and DropArc offers to install them the first time you need them."],
+  ["Can I change the keys?", "Yes, in Settings."],
+  ["Is there a Mac version?", "Not yet. It is coming later."],
+];
+const extras: [string, string][] = [
+  ["Float", "A paperclip holds your files on top of everything. Open the right folder or email, then drop them in."],
+  ["Quick panel", "Press Ctrl + Shift + Space for clipboard history, screenshots, a colour picker, keep awake and more."],
+  ["Private", "No account, no upload. Redacted parts are really gone, and location details can be removed before you share."],
 ];
 
-function GetButton({ className = "" }: { className?: string }) {
-  const base = "inline-block rounded-lg px-5 py-2.5 " + className;
-  if (STORE_URL) {
-    return (
-      <a
-        href={STORE_URL}
-        data-cuelume-tap
-        aria-label="Get DropArc from Microsoft Store"
-        className="inline-flex items-center gap-3 rounded-xl border border-white/20 bg-black px-5 py-2.5 text-left text-white shadow-[0_1px_2px_rgba(0,0,0,0.1),0_8px_20px_-8px_rgba(0,0,0,0.35)] transition-transform hover:-translate-y-0.5 active:scale-[0.98]"
-      >
-        <svg width="26" height="26" viewBox="0 0 23 23" aria-hidden="true">
-          <path fill="#F25022" d="M1 1h10v10H1z" />
-          <path fill="#7FBA00" d="M12 1h10v10H12z" />
-          <path fill="#00A4EF" d="M1 12h10v10H1z" />
-          <path fill="#FFB900" d="M12 12h10v10H12z" />
-        </svg>
-        <span className="flex flex-col leading-tight">
-          <span className="text-[11px] opacity-80">Get it from</span>
-          <span className="text-lg font-semibold tracking-tight">
-            Microsoft Store
-          </span>
-        </span>
-      </a>
-    );
-  }
-  if (DOWNLOAD_URL) {
-    return (
-      <a
-        href={DOWNLOAD_URL}
-        data-cuelume-tap
-        className={base + " bg-[var(--ink)] text-[var(--bg)]"}
-      >
-        Download installer
-      </a>
-    );
-  }
-  return (
-    <span className={base + " border border-[var(--line)] mute"}>
-      Coming soon to Microsoft Store
-    </span>
-  );
-}
+const Windows = ({ size = 16 }: { size?: number }) => (
+  <svg width={size} height={size} viewBox="0 0 23 23" fill="currentColor" aria-hidden="true">
+    <path d="M1 1h10v10H1zM12 1h10v10H12zM1 12h10v10H1zM12 12h10v10H12z" />
+  </svg>
+);
+const Get = ({ children }: { children: string }) => (
+  <a href={STORE_URL} data-cuelume-tap className="get">
+    <Windows />
+    {children}
+  </a>
+);
 
 export default function Home() {
   return (
-    <div>
-      <header className="glass sticky top-0 z-10 border-x-0 border-t-0">
-        <div className="mx-auto flex max-w-5xl items-center justify-between px-5 py-3">
-          <a
-            href="#"
-            className="flex items-center gap-2 font-semibold"
-            data-cuelume-navigate
-          >
-            <img
-              src="/logo.png"
-              alt=""
-              width={28}
-              height={28}
-              className="h-7 w-7"
-            />
+    <>
+      <header className="sticky top-0 z-10 bg-bg/80 backdrop-blur-xl">
+        <div className="mx-auto flex h-16 max-w-5xl items-center gap-6 px-5">
+          <a href="#" className="flex items-center gap-2.5 text-lg font-semibold tracking-tight" data-cuelume-navigate>
+            <img src="/logo.svg" alt="" width={32} height={32} />
             DropArc
           </a>
-          <nav className="flex items-center gap-4 text-sm mute">
-            <a
-              href="#formats"
-              className="hidden hover:text-[var(--ink)] sm:block"
-              data-cuelume-navigate
-            >
-              Formats
-            </a>
-            <a
-              href="#actions"
-              className="hidden hover:text-[var(--ink)] sm:block"
-              data-cuelume-navigate
-            >
-              File actions
-            </a>
-            <a
-              href="#faq"
-              className="hidden hover:text-[var(--ink)] sm:block"
-              data-cuelume-navigate
-            >
-              FAQ
-            </a>
+          <nav className="ml-auto flex items-center gap-5 text-sm text-mute">
+            {[["Wheels", "#wheels"], ["Formats", "#formats"], ["FAQ", "#faq"]].map(([name, to]) => (
+              <a key={to} href={to} className="hover:text-ink max-sm:hidden" data-cuelume-navigate>
+                {name}
+              </a>
+            ))}
             <SoundToggle />
-            <a
-              href={GET_URL}
-              data-cuelume-tap
-              className="inline-flex items-center gap-2 rounded-lg bg-[var(--ink)] px-3.5 py-1.5 font-medium text-[var(--bg)]"
-            >
-              <svg
-                width="15"
-                height="15"
-                viewBox="0 0 23 23"
-                fill="currentColor"
-                aria-hidden="true"
-              >
-                <path d="M1 1h10v10H1z" />
-                <path d="M12 1h10v10H12z" />
-                <path d="M1 12h10v10H1z" />
-                <path d="M12 12h10v10H12z" />
-              </svg>
-              Download
-            </a>
           </nav>
         </div>
       </header>
 
       <main className="mx-auto max-w-5xl px-5">
-        <section className="pb-16 pt-12 text-center md:pt-14">
-          <p className="text-xs font-medium uppercase tracking-[0.18em] mute">
-            File converter for Windows
-          </p>
-          <h1 className="mx-auto mt-3 max-w-xl text-3xl font-medium leading-[1.1] tracking-tight md:text-4xl">
-            Convert files right where they are.
-          </h1>
-          <p className="mx-auto mt-3 max-w-md text-sm mute">
-            DropArc lives in your tray. Drag a file in File Explorer, tap Shift,
-            and drop it on a format.
-          </p>
-
-          <div className="mt-8">
-            <HeroVideo />
+        <section className="pt-12 pb-24 text-center md:pt-16">
+          <h1 className="text-[clamp(2.4rem,7vw,4.6rem)] leading-[1.02] font-semibold tracking-[-0.045em] text-balance">Drag a file. Tap a key. Drop.</h1>
+          <p className="mx-auto mt-5 max-w-lg text-lg text-mute text-balance">Convert, crop, compress, sign and share, right where your files are.</p>
+          <div className="mt-8 mb-14 flex flex-col items-center gap-3">
+            <Get>Get it for Windows</Get>
+            <span className="text-sm text-mute">Free. Windows 10 and 11.</span>
           </div>
+          <HeroVideo />
         </section>
 
-        <section id="formats" className="scroll-mt-20 pb-20">
-          <Formats />
-        </section>
-
-        <section id="actions" className="scroll-mt-20 pb-20">
-          <h2 className="text-3xl font-medium tracking-tight">File actions</h2>
-          <p className="mt-1 text-sm mute">
-            Drag any file or folder, then tap Alt.
-          </p>
-          <ActionsSection />
-          <p className="mt-4 text-xs mute">
-            Works with folders, mixed selections, and files that have no
-            conversion tools.
-          </p>
-        </section>
-
-        <section className="pb-20">
-          <h2 className="text-3xl font-medium tracking-tight">
-            Supported formats
-          </h2>
-          <p className="mt-1 text-sm mute">
-            Everything DropArc can convert today.
-          </p>
-          <div className="mt-6 border-t border-[var(--line)]">
-            {CATS.map((c) => (
-              <div
-                key={c.id}
-                className="grid gap-1 border-b border-[var(--line)] py-4 text-sm md:grid-cols-[160px_1fr_auto]"
-              >
-                <span className="font-medium">{c.name}</span>
-                <span className="mute">{c.outputs.join("  ·  ")}</span>
-                <span className="text-xs mute md:text-right">{c.note}</span>
+        <section id="wheels" className="scroll-mt-20 pb-24">
+          <h2>Three keys, three wheels</h2>
+          <p className="sub">Tap one while you drag. Pick a kind of file to see what it can do.</p>
+          <TryIt />
+          <div className="mt-10 grid gap-x-10 gap-y-7 md:grid-cols-3">
+            {extras.map(([t, d]) => (
+              <div key={t}>
+                <h3 className="font-semibold">{t}</h3>
+                <p className="mt-1.5 text-[15px] leading-relaxed text-mute">{d}</p>
               </div>
             ))}
           </div>
         </section>
 
-        <section id="download" className="scroll-mt-20 pb-20">
-          <div className="card p-8 text-center">
-            <h2 className="text-3xl font-medium tracking-tight">
-              Free for Windows
-            </h2>
-            <p className="mx-auto mt-2 max-w-md text-sm mute">
-              No account and no uploads. Your files are converted on your PC,
-              even with no internet.
-            </p>
-            {env.NEXT_PUBLIC_VERSION && (
-              <p className="mt-4 text-xs mute">
-                Version {env.NEXT_PUBLIC_VERSION}
-                {env.NEXT_PUBLIC_SHA256
-                  ? ` · SHA-256: ${env.NEXT_PUBLIC_SHA256}`
-                  : ""}
-              </p>
-            )}
-            <div className="mt-5">
-              <GetButton />
-            </div>
-            <p className="mt-3 text-xs mute">Windows 10 and 11 · 64-bit</p>
-            {env.NEXT_PUBLIC_REPO_URL && (
-              <p className="mt-2 text-xs mute">
-                <a
-                  href={env.NEXT_PUBLIC_REPO_URL}
-                  className="underline hover:text-[var(--ink)]"
-                >
-                  View on GitHub
-                </a>
-              </p>
-            )}
+        <section id="formats" className="scroll-mt-20 pb-24">
+          <h2>Formats</h2>
+          <p className="sub">Everything it opens, and what it can turn it into.</p>
+          <div className="border-t border-line">
+            {KINDS.map((k) => (
+              <div key={k.id} className="grid gap-x-6 gap-y-1 border-b border-line py-4 text-[15px] md:grid-cols-[150px_1fr_1fr]">
+                <span className="font-semibold">{k.name}</span>
+                <span className="text-mute">
+                  {k.reads}
+                  {k.needs && <span className="block text-[13px]">{k.needs}</span>}
+                </span>
+                <span>{k.to.join(", ")}</span>
+              </div>
+            ))}
           </div>
         </section>
 
         <section id="faq" className="scroll-mt-20 pb-24">
-          <h2 className="text-3xl font-medium tracking-tight">FAQ</h2>
-          <div className="mt-6 border-t border-[var(--line)]">
+          <h2 className="mb-6">Questions</h2>
+          <div className="border-t border-line">
             {faq.map(([q, a]) => (
-              <details key={q} className="border-b border-[var(--line)] py-4">
-                <summary
-                  data-cuelume-open
-                  className="cursor-pointer font-medium"
-                >
+              <details key={q} className="border-b border-line">
+                <summary data-cuelume-open className="cursor-pointer py-4 font-medium">
                   {q}
                 </summary>
-                <p className="mt-2 text-sm mute">{a}</p>
+                <p className="max-w-2xl pb-5 text-[15px] leading-relaxed text-mute">{a}</p>
               </details>
             ))}
           </div>
         </section>
+
+        <section id="download" className="scene mb-16 flex scroll-mt-20 flex-col items-center rounded-[28px] px-6 py-16 text-center">
+          <img src="/logo.svg" alt="" width={96} height={96} className="drop-shadow-[0_14px_20px_rgb(4_60_64/0.3)]" />
+          <h2 className="mt-6 mb-7">Try it on your next file</h2>
+          <Get>Get it for Windows</Get>
+          {env.NEXT_PUBLIC_VERSION && <p className="mt-4 text-sm text-mute">Version {env.NEXT_PUBLIC_VERSION}</p>}
+        </section>
       </main>
-      <footer className="flex flex-wrap items-center justify-center gap-x-4 gap-y-2 border-t border-[var(--line)] py-8 text-center text-sm mute">
-        <span>© DropArc · Windows 10/11 · macOS coming soon</span>
-        <a
-            href={process.env.NEXT_PUBLIC_BUYMEACOFFEE_URL || "https://www.buymeacoffee.com/harssh"}
-            target="_blank"
-            rel="noreferrer"
-            className="font-medium text-[#0b7d77] underline underline-offset-4 hover:opacity-80"
-          >
-            Buy me a coffee
-          </a>
+
+      <footer className="flex flex-wrap items-center justify-center gap-x-6 gap-y-2 border-t border-line px-5 py-8 text-sm text-mute">
+        <span>DropArc for Windows. macOS is coming later.</span>
+        {env.NEXT_PUBLIC_REPO_URL && <a href={env.NEXT_PUBLIC_REPO_URL}>GitHub</a>}
+        <a href={env.NEXT_PUBLIC_BUYMEACOFFEE_URL || "https://www.buymeacoffee.com/harssh"} target="_blank" rel="noreferrer" className="font-medium text-acc hover:underline">
+          Buy me a coffee
+        </a>
       </footer>
-    </div>
+    </>
   );
 }

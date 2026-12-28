@@ -15,7 +15,7 @@ export function SoundToggle() {
   const [on, setOn] = useState(true);
   useEffect(() => {
     try {
-      if (localStorage.getItem("fluxo-sound") === "0") {
+      if (localStorage.getItem("droparc-sound") === "0") {
         setOn(false);
         setEnabled(false);
       }
@@ -27,7 +27,7 @@ export function SoundToggle() {
     setEnabled(n);
     if (n) void unlock();
     try {
-      localStorage.setItem("fluxo-sound", n ? "1" : "0");
+      localStorage.setItem("droparc-sound", n ? "1" : "0");
     } catch {}
   };
   return (
@@ -35,7 +35,7 @@ export function SoundToggle() {
       onClick={flip}
       aria-pressed={on}
       aria-label={on ? "Mute interface sounds" : "Enable interface sounds"}
-      className="mute rounded-md p-2 hover:text-[var(--ink)]"
+      className="rounded-md p-2 hover:text-ink"
     >
       {on ? <Volume2 size={16} /> : <VolumeX size={16} />}
     </button>

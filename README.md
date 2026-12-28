@@ -18,7 +18,7 @@ Let go of the key; the wheel stays. Drop on a slice, or in the middle to cancel.
 
 The new file appears next to the original, and a small note at the bottom of the screen shows it, with Undo.
 
-Two more keys work anywhere: **Ctrl+Shift+Space** opens the quick panel, **Ctrl+Shift+S** puts stickers on your screen. All keys can be changed in Settings.
+One more shortcut works anywhere: **Ctrl+Shift+Space** opens the quick panel. All keys can be changed in Settings.
 
 DropArc stays in the tray, next to the clock. Right-click its icon to quit. Video, audio and PowerPoint need a free helper program; DropArc offers to install it the first time you need it.
 
@@ -40,7 +40,7 @@ DropArc stays in the tray, next to the clock. Right-click its icon to quit. Vide
 
 \* needs Microsoft's free codec from the Store. \** needs ffmpeg. \*** needs LibreOffice.
 
-**Pictures**: compress (also to an exact size), crop, resize, rotate, light and colour, annotate, stickers, remove or add a background, redact, share safely (removes location and camera details), collage, many to one PDF, copy text, read QR codes.
+**Pictures**: compress (also to an exact size), crop, resize, rotate, light and colour, annotate, remove or add a background, redact, share safely (removes location and camera details), collage, many to one PDF, copy text, read QR codes.
 
 **Video and audio**: compress to a size, trim, split, join, speed, crop, video to GIF, save frames, remove the sound, save the sound.
 
@@ -48,9 +48,7 @@ DropArc stays in the tray, next to the clock. Right-click its icon to quit. Vide
 
 **Files**: float (a paperclip holds the files on top of everything until you drag them where they belong), share, copy, copy path, move, copy to, zip, open a terminal. Anything DropArc makes or moves can be undone.
 
-**Quick panel**: clipboard history, screenshot, screen recording, colour picker, stickers, floating files, emoji, keep awake, dark mode, focus, task view, mute, lock, music.
-
-**Stickers**: 35 original crayon-style drawings in any colour, or your own pictures. Put them on a photo, a PDF or the screen itself. On the screen, clicks go straight through them.
+**Quick panel**: clipboard history, screenshot, screen recording, colour picker, floating files, show desktop, emoji, keep awake, dark mode, focus, task view, mute, lock, music.
 
 New files are saved next to the original (or in a folder you choose) and never replace anything.
 

@@ -462,7 +462,7 @@ fn render(lay: Lay, o: &Opts) -> Res<Vec<u8>> {
     let (pw, ph) = (lay.pw, lay.ph);
     let mut d = Document::new();
     if !o.title.is_empty() {
-        d.set_metadata(Metadata::new().title(o.title.clone()).creator("Fluxo".to_string()));
+        d.set_metadata(Metadata::new().title(o.title.clone()).creator("DropArc".to_string()));
     }
     for cmds in lay.pages {
         let mut page = d.start_page_with(PageSettings::from_wh(pw, ph).ok_or("Bad page size")?);

@@ -2,7 +2,7 @@
   "$schema": "../gen/schemas/desktop-schema.json",
   "identifier": "default",
   "description": "What DropArc's windows may do. No shell, file system or network access from the interface.",
-  "windows": ["main", "wheel", "tool", "float", "panel", "stickers"],
+  "windows": ["main", "wheel", "tool", "float", "panel"],
   "permissions": [
     "core:default",
     "core:window:allow-hide",

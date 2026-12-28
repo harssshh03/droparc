@@ -10,7 +10,6 @@ use tauri::{AppHandle, Emitter, LogicalSize, Manager, WebviewUrl, WebviewWindow,
 
 use tauri::window::{Effect, EffectsBuilder};
 
-use crate::settings;
 
 /// A light, frosted window without a title bar. The page draws its own header.
 fn glass<'a>(app: &'a AppHandle, label: &'a str, w: f64, h: f64) -> WebviewWindowBuilder<'a, tauri::Wry, AppHandle> {
@@ -189,83 +188,6 @@ fn place_panel(w: &WebviewWindow) {
         let (a, s) = (m.work_area(), m.scale_factor());
         let _ = w.set_position(tauri::PhysicalPosition::new(a.position.x + (a.size.width as i32 - (540.0 * s) as i32) / 2, a.position.y + (a.size.height as i32 - (400.0 * s) as i32) / 3));
     }
-}
-
-// ---- Stickers on the screen -------------------------------------------------------------------------------
-
-/// One sticker. Position is a fraction of the screen, size is in pixels at 100% scale.
-#[derive(Clone, Debug, Serialize, Deserialize)]
-pub struct Sticker {
-    pub id: String,
-    /// Built-in drawing name, or a path to the user's own picture
-    pub art: String,
-    pub color: Option<String>,
-    pub x: f64,
-    pub y: f64,
-    pub size: f64,
-    pub angle: f64,
-}
-
-static STICKERS: Mutex<Option<Vec<Sticker>>> = Mutex::new(None);
-
-fn stickers() -> Vec<Sticker> {
-    let mut g = STICKERS.lock().unwrap_or_else(|e| e.into_inner());
-    g.get_or_insert_with(|| settings::read_json("stickers.json").unwrap_or_default()).clone()
-}
-
-#[tauri::command]
-pub fn stickers_get(app: AppHandle) -> Vec<Sticker> {
-    let v = stickers();
-    for s in &v {
-        allow(&app, &s.art);
-    }
-    v
-}
-
-#[tauri::command]
-pub fn stickers_save(list: Vec<Sticker>) -> Result<(), String> {
-    settings::write_json("stickers.json", &list)?;
-    *STICKERS.lock().unwrap_or_else(|e| e.into_inner()) = Some(list);
-    Ok(())
-}
-
-/// Shows the sticker layer. While editing it takes the mouse; otherwise clicks go straight through it.
-#[tauri::command]
-pub async fn stickers_mode(app: AppHandle, edit: bool) -> Result<(), String> {
-    STICKER_EDIT.store(edit, std::sync::atomic::Ordering::Relaxed);
-    let open = app.get_webview_window("stickers");
-    if !edit && stickers().is_empty() {
-        // Nothing to show: remove the layer completely.
-        return open.map_or(Ok(()), |w| w.destroy().map_err(|e| e.to_string()));
-    }
-    let w = match open {
-        Some(w) => w,
-        None => {
-            let w = floating(&app, "stickers", 800.0, 600.0).focused(false).visible(false).build().map_err(|e| e.to_string())?;
-            if let Some(m) = monitor_at_cursor(&w) {
-                let a = m.work_area();
-                let _ = w.set_position(a.position);
-                let _ = w.set_size(a.size);
-            } else {
-                let _ = w.set_size(LogicalSize::new(1280.0, 720.0));
-            }
-            w
-        }
-    };
-    w.set_ignore_cursor_events(!edit).map_err(|e| e.to_string())?;
-    let _ = w.show();
-    let _ = w.emit("stickers-edit", edit);
-    if edit {
-        let _ = w.set_focus();
-    }
-    Ok(())
-}
-
-static STICKER_EDIT: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
-
-#[tauri::command]
-pub fn stickers_editing() -> bool {
-    STICKER_EDIT.load(std::sync::atomic::Ordering::Relaxed)
 }
 
 /// Lets the interface display this one file.
