@@ -24,31 +24,30 @@ export function TryIt() {
   };
   const s = slices[Math.min(over, slices.length - 1)];
   return (
-    <div className="scene grid items-center gap-8 rounded-[28px] p-5 md:grid-cols-[1fr_360px] md:p-10">
+    <div className="panel grid items-center gap-8 p-4 md:grid-cols-[1fr_300px] md:gap-12 md:p-9">
       <div className="order-2 md:order-1">
-        <div role="group" aria-label="Which key" className="space-y-1.5">
-          {WHEELS.map(([key, name, what], i) => (
-            <button key={key} aria-pressed={at === i} disabled={i === 1 && !kind.tools.length} data-cuelume-tap onClick={() => (setWheel(i), setOver(0))} className="row">
-              <kbd className="key">{key}</kbd>
-              <span className="w-20 font-semibold">{name}</span>
-              <span className="text-sm text-mute max-sm:hidden">{i === 1 && !kind.tools.length ? "Not for this kind" : what}</span>
+        <div role="group" aria-label="Kind of file" className="mb-4 flex flex-wrap gap-0.5">
+          {KINDS.map((k) => (
+            <button key={k.id} aria-pressed={k === kind} data-cuelume-select onClick={() => (setKind(k), setOver(0))} className="pick">
+              {k.name}
             </button>
           ))}
         </div>
-        <div role="group" aria-label="Kind of file" className="mt-5 flex flex-wrap gap-1.5">
-          {KINDS.map((k) => (
-            <button key={k.id} aria-pressed={k === kind} data-cuelume-select onClick={() => (setKind(k), setOver(0))} className="pick">
-              <k.icon size={15} strokeWidth={1.8} />
-              {k.name}
+        <div role="group" aria-label="Which key" className="space-y-1">
+          {WHEELS.map(([key, name, what], i) => (
+            <button key={key} aria-pressed={at === i} disabled={i === 1 && !kind.tools.length} data-cuelume-tap onClick={() => (setWheel(i), setOver(0))} className="row">
+              <kbd className="key">{key}</kbd>
+              <span className="w-16 font-medium">{name}</span>
+              <span className="text-mute max-sm:hidden">{i === 1 && !kind.tools.length ? "Not for this kind" : what}</span>
             </button>
           ))}
         </div>
       </div>
       <div className="order-1 md:order-2">
-        <div className="mx-auto max-w-[360px]">
+        <div className="mx-auto max-w-[300px]">
           <Disc slices={slices} over={Math.min(over, slices.length - 1)} onOver={hover} name={WHEELS[at][1]} />
         </div>
-        <p className="mt-1 text-center text-sm font-medium" aria-live="polite">
+        <p className="mt-1 text-center text-[13px] text-mute" aria-live="polite">
           {s.hint}
         </p>
       </div>
