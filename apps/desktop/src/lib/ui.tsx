@@ -3,7 +3,7 @@ import type { CSSProperties, ReactNode } from "react";
 import type { Done } from "./ipc";
 import { baseName, fmtSize } from "./util";
 
-/** The mark: the wheel, with a file as its fourth slice. */
+/** The mark: a file in the middle of the wheel, with one slice chosen. */
 export const Logo = ({ size = 28 }: { size?: number }) => <img src="/logo.svg" alt="" width={size} height={size} />;
 
 export const Keys = ({ keys }: { keys: string[] }) => (
@@ -40,7 +40,7 @@ export function Choice<T extends string | number>({ value, options, onChange, la
           role="radio"
           aria-checked={v === value}
           onClick={() => onChange(v)}
-          className={`h-7 flex-1 rounded-[7px] px-2 text-[13px] font-medium whitespace-nowrap ${v === value ? "bg-white shadow-[0_1px_2px_rgb(8_30_32/0.18)]" : "text-mute hover:text-ink"}`}
+          className={`h-7 flex-1 rounded-[7px] px-2 text-[13px] font-medium whitespace-nowrap ${v === value ? "bg-white shadow-[0_1px_2px_rgb(24_24_27/0.18)]" : "text-mute hover:text-ink"}`}
         >
           {text}
         </button>

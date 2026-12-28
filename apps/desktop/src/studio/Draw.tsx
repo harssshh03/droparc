@@ -302,10 +302,12 @@ export function DrawSheet({ w, h, sheet, d }: { w: number; h: number; sheet: She
         ))}
         {chosen && !d.typing && (
           <g transform={turn(chosen)}>
-            <rect x={-pad} y={-pad} width={chosen.w + 2 * pad} height={chosen.h + 2 * pad} fill="none" stroke="#0b7d77" strokeWidth={1.6 / px} strokeDasharray={`${6 / px} ${4 / px}`} pointerEvents="none" />
-            <line x1={chosen.w / 2} x2={chosen.w / 2} y1={-pad} y2={-pad - 22 / px} stroke="#0b7d77" strokeWidth={1.6 / px} />
-            <circle cx={chosen.w / 2} cy={-pad - 22 / px} r={7 / px} fill="#fff" stroke="#0b7d77" strokeWidth={2 / px} style={{ cursor: "grab" }} onPointerDown={(e) => rotate(e, chosen)} />
-            <circle cx={chosen.w + pad} cy={chosen.h + pad} r={7 / px} fill="#fff" stroke="#0b7d77" strokeWidth={2 / px} style={{ cursor: "nwse-resize" }} onPointerDown={(e) => scale(e, chosen)} />
+            {/* White under the dashes, so the frame shows on dark pictures too. */}
+            <rect x={-pad} y={-pad} width={chosen.w + 2 * pad} height={chosen.h + 2 * pad} fill="none" stroke="#fff" strokeWidth={1.6 / px} pointerEvents="none" />
+            <rect x={-pad} y={-pad} width={chosen.w + 2 * pad} height={chosen.h + 2 * pad} fill="none" stroke="#18181b" strokeWidth={1.6 / px} strokeDasharray={`${6 / px} ${4 / px}`} pointerEvents="none" />
+            <line x1={chosen.w / 2} x2={chosen.w / 2} y1={-pad} y2={-pad - 22 / px} stroke="#18181b" strokeWidth={1.6 / px} />
+            <circle cx={chosen.w / 2} cy={-pad - 22 / px} r={7 / px} fill="#fff" stroke="#18181b" strokeWidth={2 / px} style={{ cursor: "grab" }} onPointerDown={(e) => rotate(e, chosen)} />
+            <circle cx={chosen.w + pad} cy={chosen.h + pad} r={7 / px} fill="#fff" stroke="#18181b" strokeWidth={2 / px} style={{ cursor: "nwse-resize" }} onPointerDown={(e) => scale(e, chosen)} />
           </g>
         )}
       </svg>

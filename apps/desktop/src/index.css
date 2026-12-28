@@ -24,18 +24,18 @@
 /* One light look everywhere. Surfaces are see-through, so the frosted window shows behind them. */
 :root {
   color-scheme: light;
-  --bg: rgb(247 250 250 / 0.84);
+  --bg: rgb(248 248 249 / 0.86);
   --card: rgb(255 255 255 / 0.86);
-  --soft: rgb(12 40 40 / 0.06);
-  --line: rgb(12 40 40 / 0.1);
-  --ink: #15201f;
-  --mute: #596664;
-  --acc: #0b7d77;
+  --soft: rgb(24 24 27 / 0.06);
+  --line: rgb(24 24 27 / 0.1);
+  --ink: #18181b;
+  --mute: #5f5f67;
+  --acc: #18181b;
   --acc-ink: #ffffff;
-  --acc-soft: #dcf2ee;
+  --acc-soft: #e6e6ea;
   --bad: #c02626;
   --good: #1a7a48;
-  --float: 0 14px 34px -12px rgb(8 30 32 / 0.34), 0 1px 5px rgb(8 30 32 / 0.12);
+  --float: 0 14px 34px -12px rgb(24 24 27 / 0.34), 0 1px 5px rgb(24 24 27 / 0.12);
 }
 
 @layer base {
@@ -99,7 +99,7 @@
     width: 100%;
     height: 20px;
     cursor: pointer;
-    background: linear-gradient(to right, var(--acc) var(--v, 0%), rgb(12 40 40 / 0.13) var(--v, 0%)) center / 100% 4px no-repeat;
+    background: linear-gradient(to right, var(--acc) var(--v, 0%), rgb(24 24 27 / 0.13) var(--v, 0%)) center / 100% 4px no-repeat;
     border-radius: 4px;
   }
   input[type="range"]::-webkit-slider-thumb {
@@ -109,8 +109,8 @@
     border-radius: 50%;
     background: #fff;
     box-shadow:
-      0 0 0 1px rgb(12 40 40 / 0.12),
-      0 1px 4px rgb(12 40 40 / 0.28);
+      0 0 0 1px rgb(24 24 27 / 0.12),
+      0 1px 4px rgb(24 24 27 / 0.28);
   }
 }
 
@@ -217,10 +217,10 @@
   inset: 4.4%;
   border-radius: 50%;
   overflow: hidden;
-  background: linear-gradient(145deg, #d3f1ea, #e3eef0 45%, #fbeecb);
+  background: #dedee3;
   box-shadow:
-    0 6px 14px -4px rgb(8 30 32 / 0.3),
-    0 1px 3px rgb(8 30 32 / 0.18);
+    0 6px 14px -4px rgb(24 24 27 / 0.3),
+    0 1px 3px rgb(24 24 27 / 0.18);
 }
 .disc canvas {
   position: absolute;

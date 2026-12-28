@@ -1,4 +1,4 @@
-# Status: version 0.4.1
+# Status: version 0.4.2
 
 28 December 2026. Windows only; macOS comes later.
 
