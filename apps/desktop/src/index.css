@@ -1,3 +1,4 @@
+@import url('https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&display=swap');
 @font-face {
   font-family: "Geist";
   src: url("/fonts/Geist-Variable.woff2") format("woff2");
@@ -20,9 +21,9 @@
   --line-strong: #d1d1ce;
   --ink: #171717;
   --mute: #6b6b68;
-  --acc: #f4573f;
+  --acc: #2563eb;
   --acc-hover: #df4730;
-  --acc-soft: #fef1ee;
+  --acc-soft: #eff6ff;
   --plum: #2a1438;
   --danger: #dc2626;
   --seg: #ffffff;
@@ -157,7 +158,7 @@ button, a, input, select, textarea {
 }
 
 :focus-visible {
-  outline: 2px solid rgba(244, 87, 63, 0.55);
+  outline: 2px solid rgba(37, 99, 235, 0.55);
   outline-offset: 2px;
 }
 
@@ -167,4 +168,66 @@ button, a, input, select, textarea {
     animation: none !important;
     scroll-behavior: auto !important;
   }
+}
+
+/* Unified typography, smooth Cobalt Blue sliders/progress bars, zero random outlines */
+html, body, button, input, select, textarea {
+  font-family: "Geist", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif !important;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+button, a, input, select, textarea {
+  outline: none;
+}
+
+button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-visible {
+  outline: none;
+  box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.22);
+}
+
+input[type="range"] {
+  -webkit-appearance: none;
+  appearance: none;
+  height: 6px;
+  border-radius: 999px;
+  background: #e2e8f0;
+  accent-color: #2563eb;
+  cursor: pointer;
+}
+
+input[type="range"]::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 16px;
+  height: 16px;
+  border-radius: 999px;
+  background: #2563eb;
+  border: 2px solid #ffffff;
+  box-shadow: 0 1px 4px rgba(15, 23, 42, 0.22);
+  transition: transform 140ms ease;
+}
+
+input[type="range"]::-webkit-slider-thumb:hover {
+  transform: scale(1.12);
+}
+
+progress {
+  width: 100%;
+  height: 6px;
+  border: none;
+  border-radius: 999px;
+  overflow: hidden;
+  background: #e2e8f0;
+}
+
+progress::-webkit-progress-bar {
+  background: #e2e8f0;
+  border-radius: 999px;
+}
+
+progress::-webkit-progress-value {
+  background: #2563eb;
+  border-radius: 999px;
+  transition: width 200ms cubic-bezier(0.22, 1, 0.36, 1);
 }

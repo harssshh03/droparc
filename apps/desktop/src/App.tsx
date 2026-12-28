@@ -1,7 +1,8 @@
 import { APP_NAME, APP_TAGLINE, SUPPORT_URL } from "./brand";
 import { useEffect, useState } from "react";
-import { invoke } from "@tauri-apps/api/core";
-import { disable, enable, isEnabled } from "@tauri-apps/plugin-autostart";
+import { ipcInvoke as invoke, ipcIsAutostartEnabled as isEnabled, ipcSetAutostart } from "./ipc";
+const enable = () => ipcSetAutostart(true);
+const disable = () => ipcSetAutostart(false);
 
 type RegistryEntry = {
   id: string;
@@ -188,7 +189,7 @@ export default function App() {
             <p className="text-[11px] mute">Local & offline</p>
           </div>
         </div>
-        <button onClick={() => void invoke("show_shelf")} className="btn btn-secondary py-1.5 text-xs">
+        <button onClick={() => void invoke("show_shelf").catch((e) => setLogPath(`Error opening Float Shelf: ${String(e)}`))} className="btn btn-secondary py-1.5 text-xs">
           Float Shelf
         </button>
       </header>
@@ -218,11 +219,15 @@ export default function App() {
               <li>3. Tap <span className="keycap">{settings?.actions_key ?? "ctrl"}</span> for Editing (Crop, BG, PDF Tools) & File Actions (Share, Float, Copy, Move, Path, Terminal).</li>
             </ol>
             <div className="flex flex-wrap gap-2 pt-2 text-xs">
-              <button onClick={() => void invoke("show_test_wheel")} className="btn btn-primary py-1.5 text-xs">Test Wheel</button>
+              <button onClick={() => void invoke("show_test_wheel").catch((e) => setLogPath(`Error opening Test Wheel: ${String(e)}`))} className="btn btn-primary py-1.5 text-xs">Test Wheel</button>
               <button
                 onClick={async () => {
-                  const p = await invoke<string | null>("pick_file", { filter: "image" });
-                  if (p) await invoke("open_tool_window", { tool: "crop", path: p });
+                  try {
+                    const p = await invoke<string | null>("pick_file", { filter: "image" });
+                    if (p) await invoke("open_tool_window", { tool: "crop", path: p });
+                  } catch (e) {
+                    setLogPath(`Error opening Crop / BG: ${String(e)}`);
+                  }
                 }}
                 className="btn btn-secondary py-1.5 text-xs"
               >
@@ -230,18 +235,23 @@ export default function App() {
               </button>
               <button
                 onClick={async () => {
-                  const p = await invoke<string | null>("pick_file", { filter: "pdf" });
-                  if (p) await invoke("open_tool_window", { tool: "pdf", path: p });
+                  try {
+                    const p = await invoke<string | null>("pick_file", { filter: "pdf" });
+                    if (p) await invoke("open_tool_window", { tool: "pdf", path: p });
+                  } catch (e) {
+                    setLogPath(`Error opening PDF Tools: ${String(e)}`);
+                  }
                 }}
                 className="btn btn-secondary py-1.5 text-xs"
               >
                 PDF Tools
               </button>
+              <button onClick={() => void invoke("show_shelf").catch((e) => setLogPath(`Error opening Float Shelf: ${String(e)}`))} className="btn btn-secondary py-1.5 text-xs">Float Shelf</button>
               <button onClick={() => setSetup(true)} className="btn btn-secondary py-1.5 text-xs">Setup guide</button>
               <button onClick={() => void Promise.all([invoke<string>("log_location"), invoke<string>("read_log_tail")]).then(([p, t]) => setLogPath(`${p}\n\n${t}`))} className="btn btn-secondary py-1.5 text-xs">Troubleshooting log</button>
             </div>
             {SUPPORT_URL && (
-              <a href={SUPPORT_URL} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1.5 text-xs font-medium text-[#f4573f] hover:underline">
+              <a href={SUPPORT_URL} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1.5 text-xs font-medium text-[#2563eb] hover:underline">
                 Support {APP_NAME} on Buy Me a Coffee
               </a>
             )}
@@ -290,7 +300,7 @@ export default function App() {
               </select>
             </label>
             {store ? (
-              <button onClick={() => void invoke("open_startup_settings")} className="btn btn-secondary w-full text-xs">Change startup in Windows Settings</button>
+              <button onClick={() => void invoke("open_startup_settings").catch((e) => setLogPath(`Error opening startup settings: ${String(e)}`))} className="btn btn-secondary w-full text-xs">Change startup in Windows Settings</button>
             ) : (
               <label className="flex cursor-pointer items-center justify-between pt-1">
                 Start DropArc at login

@@ -597,6 +597,35 @@ async fn pdf_merge(paths: Vec<String>) -> Result<String, String> {
     Ok(out)
 }
 
+
+#[derive(serde::Serialize)]
+struct PdfCompressDto {
+    path: String,
+    before_bytes: u64,
+    after_bytes: u64,
+    saved_percent: f32,
+}
+
+#[tauri::command]
+async fn pdf_compress(path: String, quality: Option<u8>, scale: Option<f32>) -> Result<PdfCompressDto, String> {
+    let i = path.clone();
+    let q = quality.unwrap_or(68);
+    let sc = scale.unwrap_or(1.25);
+    let res = tauri::async_runtime::spawn_blocking(move || {
+        droparc_engine::pdftools::pdf_compress(&PathBuf::from(path), q, sc)
+    })
+    .await
+    .map_err(|e| e.to_string())??;
+    let out_str = res.path.display().to_string();
+    record_history(&i, "pdf:compress", &out_str);
+    Ok(PdfCompressDto {
+        path: out_str,
+        before_bytes: res.before_bytes,
+        after_bytes: res.after_bytes,
+        saved_percent: res.saved_percent,
+    })
+}
+
 #[tauri::command]
 async fn pdf_redact(path: String, page_idx: usize, rects: Vec<RedactRectDto>) -> Result<String, String> {
     let i = path.clone();
@@ -1156,6 +1185,7 @@ pub fn run() {
             pdf_split,
             pdf_merge,
             pdf_redact,
+            pdf_compress,
             open_terminal,
             action_copy_path,
             action_copy_files,

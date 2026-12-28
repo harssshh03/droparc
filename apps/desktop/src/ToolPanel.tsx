@@ -1,7 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { invoke } from "@tauri-apps/api/core";
-import { listen } from "@tauri-apps/api/event";
-import { getCurrentWindow } from "@tauri-apps/api/window";
+import { ipcHideCurrentWindow, ipcInvoke as invoke, ipcListen as listen } from "./ipc";
 
 type MetaEntry = { key: string; value: string };
 type CompressResult = { path: string; before_bytes: number; after_bytes: number; saved_percent: number };
@@ -17,17 +15,17 @@ type AnnStroke = {
 const PRESET_SWATCHES = [
   { label: "Light", a: "#F4F4F2", b: "#F4F4F2" },
   { label: "White", a: "#FFFFFF", b: "#FFFFFF" },
-  { label: "Cream", a: "#FFF6EE", b: "#FFF6EE" },
-  { label: "Coral", a: "#F4573F", b: "#F4573F" },
+  { label: "Cream", a: "#EFF6FF", b: "#EFF6FF" },
+  { label: "Coral", a: "#2563EB", b: "#2563EB" },
   { label: "Plum", a: "#2A1438", b: "#2A1438" },
   { label: "Charcoal", a: "#171717", b: "#171717" },
 ];
 
-const ANN_COLORS = ["#F4573F", "#171717", "#D97706", "#059669", "#525252", "#FFFFFF"];
+const ANN_COLORS = ["#2563EB", "#171717", "#D97706", "#059669", "#525252", "#FFFFFF"];
 
 function hexToRgb(hex: string): [number, number, number] {
   const h = hex.replace("#", "");
-  if (h.length !== 6) return [244, 87, 63];
+  if (h.length !== 6) return [37, 99, 235];
   return [parseInt(h.slice(0, 2), 16), parseInt(h.slice(2, 4), 16), parseInt(h.slice(4, 6), 16)];
 }
 
@@ -74,7 +72,7 @@ export default function ToolPanel({ initialTool, initialPath }: { initialTool: s
   // Annotate state
   const annCanvas = useRef<HTMLCanvasElement | null>(null);
   const [annTool, setAnnTool] = useState<AnnTool>("pen");
-  const [annColor, setAnnColor] = useState("#F4573F");
+  const [annColor, setAnnColor] = useState("#2563EB");
   const [strokes, setStrokes] = useState<AnnStroke[]>([]);
   const [redoStack, setRedoStack] = useState<AnnStroke[]>([]);
   const activeStroke = useRef<AnnStroke | null>(null);
@@ -344,7 +342,7 @@ export default function ToolPanel({ initialTool, initialPath }: { initialTool: s
             <h1 className="text-base font-semibold">{title}</h1>
             <p className="truncate text-xs mute" title={path}>{path.split(/[\\/]/).pop() || "No file selected"}</p>
           </div>
-          <button onClick={() => void getCurrentWindow().hide()} className="btn btn-secondary shrink-0 px-3 py-1.5 text-xs">Close</button>
+          <button onClick={() => void ipcHideCurrentWindow()} className="btn btn-secondary shrink-0 px-3 py-1.5 text-xs">Close</button>
         </div>
         {tool !== "pdf" && (
           <nav className="flex flex-wrap gap-1 rounded-lg border border-[var(--line)] bg-[var(--card)] p-1">
@@ -361,7 +359,7 @@ export default function ToolPanel({ initialTool, initialPath }: { initialTool: s
                 key={id}
                 onClick={() => { setTool(id); setStatus(""); setErr(""); }}
                 className={`rounded-md px-2.5 py-1 text-xs font-medium transition-colors ${
-                  tool === id ? "bg-[#F4573F] text-white" : "text-[var(--mute)] hover:bg-[var(--surface-2)] hover:text-[var(--ink)]"
+                  tool === id ? "bg-[#2563EB] text-white" : "text-[var(--mute)] hover:bg-[var(--surface-2)] hover:text-[var(--ink)]"
                 }`}
               >
                 {label}
@@ -385,7 +383,7 @@ export default function ToolPanel({ initialTool, initialPath }: { initialTool: s
               <img src={imgUrl} alt="Crop preview" className="block max-h-72 max-w-full object-contain select-none" draggable={false} />
               <div
                 onPointerDown={(e) => { cropDrag.current = { handle: "move", sx: e.clientX, sy: e.clientY, orig: crop }; }}
-                className="absolute cursor-move border-2 border-[#F4573F]"
+                className="absolute cursor-move border-2 border-[#2563EB]"
                 style={{
                   left: `${crop.x * 100}%`, top: `${crop.y * 100}%`,
                   width: `${crop.w * 100}%`, height: `${crop.h * 100}%`,
@@ -403,7 +401,7 @@ export default function ToolPanel({ initialTool, initialPath }: { initialTool: s
                     <span
                       key={h}
                       onPointerDown={(e) => { e.stopPropagation(); cropDrag.current = { handle: h, sx: e.clientX, sy: e.clientY, orig: crop }; }}
-                      className="absolute h-3 w-3 rounded-full border border-white bg-[#F4573F]"
+                      className="absolute h-3 w-3 rounded-full border border-white bg-[#2563EB]"
                       style={pos[h]}
                     />
                   );
@@ -461,9 +459,9 @@ export default function ToolPanel({ initialTool, initialPath }: { initialTool: s
                 }} />
               </label>
             </div>
-            <label className="block text-xs">Padding: {padding} px<input type="range" min={0} max={240} value={padding} onChange={(e) => setPadding(+e.target.value)} className="mt-1 w-full accent-[#F4573F]" /></label>
-            <label className="block text-xs">Corners: {radius} px<input type="range" min={0} max={96} value={radius} onChange={(e) => setRadius(+e.target.value)} className="mt-1 w-full accent-[#F4573F]" /></label>
-            <label className="block text-xs">Shadow: {shadow} px<input type="range" min={0} max={80} value={shadow} onChange={(e) => setShadow(+e.target.value)} className="mt-1 w-full accent-[#F4573F]" /></label>
+            <label className="block text-xs">Padding: {padding} px<input type="range" min={0} max={240} value={padding} onChange={(e) => setPadding(+e.target.value)} className="mt-1 w-full accent-[#2563EB]" /></label>
+            <label className="block text-xs">Corners: {radius} px<input type="range" min={0} max={96} value={radius} onChange={(e) => setRadius(+e.target.value)} className="mt-1 w-full accent-[#2563EB]" /></label>
+            <label className="block text-xs">Shadow: {shadow} px<input type="range" min={0} max={80} value={shadow} onChange={(e) => setShadow(+e.target.value)} className="mt-1 w-full accent-[#2563EB]" /></label>
             <div className="flex gap-1.5">{["auto", "1:1", "16:9", "4:5"].map((r) => (<button key={r} onClick={() => setRatio(r)} className={`btn py-1 text-xs ${ratio === r ? "btn-primary" : "btn-secondary"}`}>{r === "auto" ? "Auto" : r}</button>))}</div>
           </div>
         )}
@@ -567,7 +565,7 @@ export default function ToolPanel({ initialTool, initialPath }: { initialTool: s
         {tool === "compress" && (
           <div className="space-y-3">
             {imgUrl && <img src={imgUrl} alt="Compress preview" className="mx-auto max-h-48 rounded-xl border border-[var(--line)]" />}
-            <label className="block text-xs">Quality: {quality}%<input type="range" min={15} max={95} value={quality} onChange={(e) => setQuality(+e.target.value)} className="mt-1 w-full accent-[#F4573F]" /></label>
+            <label className="block text-xs">Quality: {quality}%<input type="range" min={15} max={95} value={quality} onChange={(e) => setQuality(+e.target.value)} className="mt-1 w-full accent-[#2563EB]" /></label>
             <label className="block text-xs">Target size (KB, optional)<input type="number" min={10} placeholder="e.g. 250" value={targetKb} onChange={(e) => setTargetKb(e.target.value)} className="mt-1 w-full rounded-lg border border-[var(--line)] bg-[var(--surface-2)] px-2.5 py-1.5 text-sm" /></label>
             {compressRes && <p className="rounded-xl bg-[var(--surface-2)] p-3 text-xs">{(compressRes.before_bytes / 1024).toFixed(1)} KB → {(compressRes.after_bytes / 1024).toFixed(1)} KB ({compressRes.saved_percent}% saved)</p>}
           </div>
@@ -612,9 +610,9 @@ export default function ToolPanel({ initialTool, initialPath }: { initialTool: s
               <label>Resize W (px)<input type="number" min={1} placeholder="Auto" value={resizeW} onChange={(e) => setResizeW(e.target.value)} className="mt-1 w-full rounded-lg border border-[var(--line)] bg-[var(--surface-2)] px-2.5 py-1.5" /></label>
               <label>Resize H (px)<input type="number" min={1} placeholder="Auto" value={resizeH} onChange={(e) => setResizeH(e.target.value)} className="mt-1 w-full rounded-lg border border-[var(--line)] bg-[var(--surface-2)] px-2.5 py-1.5" /></label>
             </div>
-            <label className="block text-xs">Brightness: {brightness}<input type="range" min={-100} max={100} value={brightness} onChange={(e) => setBrightness(+e.target.value)} className="mt-1 w-full accent-[#F4573F]" /></label>
-            <label className="block text-xs">Contrast: {contrast}<input type="range" min={-100} max={100} value={contrast} onChange={(e) => setContrast(+e.target.value)} className="mt-1 w-full accent-[#F4573F]" /></label>
-            <label className="block text-xs">Saturation: {saturation}<input type="range" min={-100} max={100} value={saturation} onChange={(e) => setSaturation(+e.target.value)} className="mt-1 w-full accent-[#F4573F]" /></label>
+            <label className="block text-xs">Brightness: {brightness}<input type="range" min={-100} max={100} value={brightness} onChange={(e) => setBrightness(+e.target.value)} className="mt-1 w-full accent-[#2563EB]" /></label>
+            <label className="block text-xs">Contrast: {contrast}<input type="range" min={-100} max={100} value={contrast} onChange={(e) => setContrast(+e.target.value)} className="mt-1 w-full accent-[#2563EB]" /></label>
+            <label className="block text-xs">Saturation: {saturation}<input type="range" min={-100} max={100} value={saturation} onChange={(e) => setSaturation(+e.target.value)} className="mt-1 w-full accent-[#2563EB]" /></label>
           </div>
         )}
 

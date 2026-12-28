@@ -1,7 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { invoke } from "@tauri-apps/api/core";
-import { getCurrentWebview } from "@tauri-apps/api/webview";
-import { listen } from "@tauri-apps/api/event";
+import { ipcInvoke as invoke, ipcListen as listen } from "./ipc";
 import { play } from "cuelume";
 
 type Phase = "idle" | "busy" | "done" | "error";
@@ -291,8 +289,33 @@ export default function Overlay() {
       else offTest = u;
     });
 
-    getCurrentWebview()
-      .onDragDropEvent(async (e) => {
+    let offWailsDrop: (() => void) | undefined;
+    listen<string[]>("droparc-overlay-drop", async (ev) => {
+      const dropped = Array.isArray(ev.payload) ? ev.payload : [];
+      if (!dropped.length) return;
+      paths.current = dropped;
+      setKnown(true);
+      trace(`wails drop received: count=${dropped.length} first=${dropped[0]}`);
+      try {
+        const sum = await invoke<TargetsSummary>("targets_for_many", { paths: dropped });
+        setSummary(sum);
+        if (modeRef.current === "convert" && sum.targets.length > 0) {
+          void runConvert(sum.targets[0]);
+        }
+      } catch (err) {
+        trace(`wails drop error: ${String(err)}`);
+        setMsg(`Error: ${String(err)}`);
+        setP("error");
+      }
+    }).then((u) => {
+      if (cancelled) u();
+      else offWailsDrop = u;
+    });
+
+    if ("__TAURI_INTERNALS__" in window) {
+      import("@tauri-apps/api/webview").then(({ getCurrentWebview }) =>
+        getCurrentWebview()
+          .onDragDropEvent(async (e) => {
         const p = e.payload;
         if (p.type === "enter") {
           if (leaveTimer.current) { window.clearTimeout(leaveTimer.current); leaveTimer.current = null; }
@@ -337,16 +360,19 @@ export default function Overlay() {
           else void runConvert(item.id);
         }
       })
-      .then((u) => {
-        if (cancelled) u();
-        else off = u;
-      });
+          .then((u) => {
+            if (cancelled) u();
+            else off = u;
+          })
+      );
+    }
 
     return () => {
       cancelled = true;
       off?.();
       offReset?.();
       offTest?.();
+      offWailsDrop?.();
       offToggle?.();
     };
   }, []);
@@ -452,7 +478,7 @@ export default function Overlay() {
         {/* Multi-file count badge */}
         {summary.count > 1 && (
           <g>
-            <circle cx="262" cy="172" r="14" fill="#F4573F" />
+            <circle cx="262" cy="172" r="14" fill="#2563EB" />
             <text x="262" y="173" textAnchor="middle" dominantBaseline="middle" fill="#fff" fontSize="12" fontWeight="700">
               {summary.count}
             </text>

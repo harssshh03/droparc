@@ -249,7 +249,7 @@ export default function Home() {
             href={process.env.NEXT_PUBLIC_BUYMEACOFFEE_URL || "https://www.buymeacoffee.com/harssh"}
             target="_blank"
             rel="noreferrer"
-            className="font-medium text-[#f4573f] underline underline-offset-4 hover:opacity-80"
+            className="font-medium text-[#2563eb] underline underline-offset-4 hover:opacity-80"
           >
             Buy me a coffee
           </a>

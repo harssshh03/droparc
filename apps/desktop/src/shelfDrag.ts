@@ -1,4 +1,4 @@
-import { invoke } from "@tauri-apps/api/core";
+import { ipcInvoke } from "./ipc";
 
 /**
  * Initiates an outbound drag from the Float Shelf into Explorer / Finder / other apps.
@@ -9,7 +9,6 @@ import { invoke } from "@tauri-apps/api/core";
 export async function dragOutFiles(paths: string[]): Promise<"native-drag" | "clipboard"> {
   if (paths.length === 0) return "clipboard";
   try {
-    // Dynamic import so builds without `tauri-plugin-drag` installed still compile cleanly.
     const modName = "@crabnebula/tauri-plugin-drag";
     const mod = await import(/* @vite-ignore */ modName);
     if (mod && typeof mod.startDrag === "function") {
@@ -19,6 +18,6 @@ export async function dragOutFiles(paths: string[]): Promise<"native-drag" | "cl
   } catch {
     // Fallback below
   }
-  await invoke("action_copy_files", { paths });
+  await ipcInvoke("action_copy_files", { paths });
   return "clipboard";
 }

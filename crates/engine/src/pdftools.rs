@@ -249,3 +249,137 @@ pub fn pdf_preview_png(input: &Path, page_idx: usize) -> Res<Vec<u8>> {
         .map_err(|e| e.to_string())?;
     Ok(buf.into_inner())
 }
+
+
+#[derive(Debug, Clone)]
+pub struct PdfCompressResult {
+    pub path: PathBuf,
+    pub before_bytes: u64,
+    pub after_bytes: u64,
+    pub saved_percent: f32,
+}
+
+/// Writes RGBA pages as a compact PDF-1.4 using JPEG (/DCTDecode) streams instead of raw Flate RGB.
+pub fn rgba_pages_to_jpeg_pdf_bytes(pages: &[RgbaImage], dpi: f32, jpeg_quality: u8) -> Res<Vec<u8>> {
+    if pages.is_empty() {
+        return Err("No pages to write".into());
+    }
+    let q = jpeg_quality.clamp(30, 95);
+    let scale_pt = 72.0 / dpi.max(36.0);
+    let mut out = Vec::new();
+    let mut offs = Vec::new();
+    out.extend(b"%PDF-1.4\n");
+
+    let page_count = pages.len();
+    let mut kids = Vec::with_capacity(page_count);
+    for i in 0..page_count {
+        kids.push(format!("{} 0 R", 3 + i * 3));
+    }
+    push_pdf_obj(&mut out, &mut offs, b"<< /Type /Catalog /Pages 2 0 R >>");
+    push_pdf_obj(
+        &mut out,
+        &mut offs,
+        format!("<< /Type /Pages /Kids [{}] /Count {} >>", kids.join(" "), page_count).as_bytes(),
+    );
+
+    for (i, rgba) in pages.iter().enumerate() {
+        let (w, h) = rgba.dimensions();
+        let mut rgb = Vec::with_capacity((w * h * 3) as usize);
+        for p in rgba.pixels() {
+            let a = p[3] as u32;
+            for c in 0..3 {
+                rgb.push(((p[c] as u32 * a + 255 * (255 - a)) / 255) as u8);
+            }
+        }
+        let mut jpg = Vec::new();
+        let mut enc = image::codecs::jpeg::JpegEncoder::new_with_quality(&mut jpg, q);
+        enc.encode(&rgb, w, h, image::ExtendedColorType::Rgb8)
+            .map_err(|e| format!("JPEG encode failed on page {}: {e}", i + 1))?;
+
+        let pw = w as f32 * scale_pt;
+        let ph = h as f32 * scale_pt;
+        let img_id = 4 + i * 3;
+        let content_id = 5 + i * 3;
+
+        push_pdf_obj(
+            &mut out,
+            &mut offs,
+            format!(
+                "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 {pw:.2} {ph:.2}] /Resources << /XObject << /Im0 {img_id} 0 R >> >> /Contents {content_id} 0 R >>"
+            )
+            .as_bytes(),
+        );
+        let mut img_obj = format!(
+            "<< /Type /XObject /Subtype /Image /Width {w} /Height {h} /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length {} >>\nstream\n",
+            jpg.len()
+        )
+        .into_bytes();
+        img_obj.extend(&jpg);
+        img_obj.extend(b"\nendstream");
+        push_pdf_obj(&mut out, &mut offs, &img_obj);
+
+        let stream = format!("q {pw:.2} 0 0 {ph:.2} 0 0 cm /Im0 Do Q");
+        push_pdf_obj(
+            &mut out,
+            &mut offs,
+            format!("<< /Length {} >>\nstream\n{stream}\nendstream", stream.len()).as_bytes(),
+        );
+    }
+
+    let xref = out.len();
+    out.extend(format!("xref\n0 {}\n0000000000 65535 f \n", offs.len() + 1).as_bytes());
+    for o in &offs {
+        out.extend(format!("{o:010} 00000 n \n").as_bytes());
+    }
+    out.extend(
+        format!(
+            "trailer\n<< /Size {} /Root 1 0 R >>\nstartxref\n{xref}\n%%EOF\n",
+            offs.len() + 1
+        )
+        .as_bytes(),
+    );
+    Ok(out)
+}
+
+/// Pure-Rust PDF compressor (zero external tools, never overwrites original).
+/// Renders pages via `hayro` and re-encodes them as compact JPEG DCTDecode streams.
+/// Note: text becomes rasterized inside the compressed PDF (ideal for scans & heavy image PDFs).
+pub fn pdf_compress(input: &Path, quality: u8, scale: f32) -> Res<PdfCompressResult> {
+    let before_bytes = std::fs::metadata(input)
+        .map_err(|e| format!("Could not read PDF size: {e}"))?
+        .len();
+    if before_bytes == 0 {
+        return Err("This PDF file is empty".into());
+    }
+    let s = scale.clamp(0.8, 2.0);
+    let pages = render_pages_rgba(input, s)?;
+    let dpi = 72.0 * s;
+
+    // Try requested quality, then step down automatically if needed so we beat original size.
+    let mut best = rgba_pages_to_jpeg_pdf_bytes(&pages, dpi, quality.clamp(35, 92))?;
+    if best.len() as u64 >= before_bytes && quality > 50 {
+        let lower = rgba_pages_to_jpeg_pdf_bytes(&pages, dpi, 48)?;
+        if lower.len() < best.len() {
+            best = lower;
+        }
+    }
+
+    let after_bytes = best.len() as u64;
+    if after_bytes >= before_bytes {
+        return Err(format!(
+            "Already compact ({:.1} KB) — rasterizing would make it larger ({:.1} KB).",
+            before_bytes as f64 / 1024.0,
+            after_bytes as f64 / 1024.0
+        ));
+    }
+
+    let out = reserve_output(input, " Compressed", "pdf")?;
+    std::fs::write(&out, &best).map_err(|e| format!("Could not save compressed PDF: {e}"))?;
+    let saved_percent = ((before_bytes - after_bytes) as f32 / before_bytes as f32) * 100.0;
+    Ok(PdfCompressResult {
+        path: out,
+        before_bytes,
+        after_bytes,
+        saved_percent,
+    })
+}

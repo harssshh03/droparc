@@ -1,8 +1,6 @@
 import { dragOutFiles } from "./shelfDrag";
 import { useEffect, useState } from "react";
-import { invoke } from "@tauri-apps/api/core";
-import { getCurrentWebview } from "@tauri-apps/api/webview";
-import { listen } from "@tauri-apps/api/event";
+import { ipcInvoke as invoke, ipcListen as listen } from "./ipc";
 import { ChevronDown, ChevronUp, File as FileIcon, Image as ImageIcon, X } from "lucide-react";
 
 const baseName = (p: string) => p.split(/[\\/]/).pop() ?? p;
@@ -56,8 +54,10 @@ export default function Shelf() {
       else offEvent = u;
     });
 
-    getCurrentWebview()
-      .onDragDropEvent(async (e) => {
+    if ("__TAURI_INTERNALS__" in window) {
+      import("@tauri-apps/api/webview").then(({ getCurrentWebview }) =>
+        getCurrentWebview()
+          .onDragDropEvent(async (e) => {
         const p = e.payload;
         if (p.type === "enter" || p.type === "over") setDragOver(true);
         else if (p.type === "leave") setDragOver(false);
@@ -70,10 +70,12 @@ export default function Shelf() {
           }
         }
       })
-      .then((u) => {
-        if (cancelled) u();
-        else offDrop = u;
-      });
+          .then((u) => {
+            if (cancelled) u();
+            else offDrop = u;
+          })
+      );
+    }
 
     return () => {
       cancelled = true;
@@ -107,15 +109,31 @@ export default function Shelf() {
     <div className="flex h-screen w-screen flex-col items-center justify-start p-2 select-none">
       {/* Compact paperclip-stack pill OR expanded narrow vertical strip — solid crisp white, zero bleed-through */}
       <div
-        className="relative flex w-[108px] flex-col items-center overflow-hidden rounded-[28px] border bg-[#ffffff] text-[#171717]"
+        data-tauri-drag-region
+        onMouseDown={(e) => {
+          if ((e.target as HTMLElement).closest("button, [draggable='true']")) return;
+          if (e.button === 0 && "__TAURI_INTERNALS__" in window) {
+            void import("@tauri-apps/api/window").then(({ getCurrentWindow }) => getCurrentWindow().startDragging());
+          }
+        }}
+        className="relative flex w-[108px] cursor-grab flex-col items-center overflow-hidden rounded-[28px] border bg-[#ffffff] text-[#171717] active:cursor-grabbing"
         style={{
-          borderColor: dragOver ? "#f4573f" : "#dededb",
+          borderColor: dragOver ? "#2563eb" : "#dededb",
           borderWidth: dragOver ? 2 : 1,
           boxShadow: "0 14px 30px -12px rgba(0,0,0,0.26), 0 2px 6px rgba(0,0,0,0.08)",
           maxHeight: expanded ? "calc(100vh - 16px)" : "122px",
           transition: "max-height 190ms cubic-bezier(0.22, 1, 0.36, 1), border-color 140ms ease",
         }}
       >
+        {/* Top drag handle (grab to move floating shelf anywhere) */}
+        <div
+          data-tauri-drag-region
+          className="mt-2 mb-0.5 flex h-2 w-full shrink-0 cursor-grab items-center justify-center active:cursor-grabbing"
+          title="Drag to move"
+        >
+          <span className="h-1 w-7 rounded-full bg-[#e4e4e2]" />
+        </div>
+
         {/* Top-left close button */}
         <button
           onClick={() => void clearAll()}
@@ -155,7 +173,7 @@ export default function Shelf() {
                   ) : isImg(p) ? (
                     <ImageIcon className="h-5 w-5 text-[#6b6b68]" />
                   ) : (
-                    <FileIcon className="h-5 w-5 text-[#f4573f]" />
+                    <FileIcon className="h-5 w-5 text-[#2563eb]" />
                   )}
                 </div>
               );
@@ -172,7 +190,7 @@ export default function Shelf() {
             if (items.length > 0) void dragOutFiles(items);
           }}
           onClick={() => setExpanded((v) => !v)}
-          className={`mt-1 flex w-full shrink-0 items-center justify-center gap-1 rounded-b-[20px] px-2 py-2.5 text-[11px] font-semibold text-[#52524e] outline-none transition-colors hover:bg-[#fafaf9] hover:text-[#171717] focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[#f4573f]/40 ${expanded ? "border-b border-[#ecece9] rounded-b-none" : ""}`}
+          className={`mt-1 flex w-full shrink-0 items-center justify-center gap-1 rounded-b-[20px] px-2 py-2.5 text-[11px] font-semibold text-[#52524e] outline-none transition-colors hover:bg-[#fafaf9] hover:text-[#171717] focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[#2563eb]/40 ${expanded ? "border-b border-[#ecece9] rounded-b-none" : ""}`}
           title={items.length > 0 ? "Click to toggle or drag to copy all" : "Drop files here"}
         >
           {expanded ? <ChevronUp className="h-3.5 w-3.5" /> : <ChevronDown className="h-3.5 w-3.5" />}
@@ -181,7 +199,7 @@ export default function Shelf() {
 
         {/* Drag-over badge */}
         {dragOver && (
-          <div className="w-full shrink-0 bg-[#fef1ee] py-1.5 text-center text-[10px] font-semibold text-[#f4573f]">
+          <div className="w-full shrink-0 bg-[#eff6ff] py-1.5 text-center text-[10px] font-semibold text-[#2563eb]">
             Drop to add
           </div>
         )}
@@ -218,7 +236,7 @@ export default function Shelf() {
                     ) : isImg(p) ? (
                       <ImageIcon className="h-5 w-5 text-[#6b6b68]" />
                     ) : (
-                      <FileIcon className="h-5 w-5 text-[#f4573f]" />
+                      <FileIcon className="h-5 w-5 text-[#2563eb]" />
                     )}
                   </div>
                   <span className="w-full truncate px-1 text-center text-[10px] font-medium text-[#3f3f3c]">

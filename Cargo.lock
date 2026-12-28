@@ -1091,6 +1091,31 @@ dependencies = [
 ]
 
 [[package]]
+name = "droparc-engine"
+version = "0.1.0"
+dependencies = [
+ "calamine",
+ "csv",
+ "ego-tree",
+ "encoding_rs",
+ "flate2",
+ "fontdb",
+ "hayro",
+ "image",
+ "krilla",
+ "pdf-extract",
+ "pulldown-cmark",
+ "roxmltree 0.21.1",
+ "rust_xlsxwriter",
+ "rustybuzz",
+ "scraper",
+ "tar",
+ "tempfile",
+ "ttf-parser",
+ "zip",
+]
+
+[[package]]
 name = "dtoa"
 version = "1.0.11"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1341,43 +1366,6 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "98de4bbd547a563b716d8dfa9aad1cb19bfab00f4fa09a6a4ed21dbcf44ce9c4"
 dependencies = [
  "num-traits",
-]
-
-[[package]]
-name = "fluxo-desktop"
-version = "0.1.0"
-dependencies = [
- "fluxo-engine",
- "tauri",
- "tauri-build",
- "tauri-plugin-autostart",
- "tauri-plugin-single-instance",
- "windows-sys 0.59.0",
-]
-
-[[package]]
-name = "fluxo-engine"
-version = "0.1.0"
-dependencies = [
- "calamine",
- "csv",
- "ego-tree",
- "encoding_rs",
- "flate2",
- "fontdb",
- "hayro",
- "image",
- "krilla",
- "pdf-extract",
- "pulldown-cmark",
- "roxmltree 0.21.1",
- "rust_xlsxwriter",
- "rustybuzz",
- "scraper",
- "tar",
- "tempfile",
- "ttf-parser",
- "zip",
 ]
 
 [[package]]
@@ -4161,6 +4149,20 @@ name = "slab"
 version = "0.4.12"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "0c790de23124f9ab44544d7ac05d60440adc586479ce501c1d6d7da3cd8c9cf5"
+
+[[package]]
+name = "sling-desktop"
+version = "0.2.0"
+dependencies = [
+ "droparc-engine",
+ "serde",
+ "serde_json",
+ "tauri",
+ "tauri-build",
+ "tauri-plugin-autostart",
+ "tauri-plugin-single-instance",
+ "windows-sys 0.59.0",
+]
 
 [[package]]
 name = "slotmap"

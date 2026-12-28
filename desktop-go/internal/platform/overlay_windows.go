@@ -3,6 +3,8 @@
 package platform
 
 import (
+	"fmt"
+	"runtime"
 	"sync/atomic"
 	"syscall"
 	"unsafe"
@@ -30,6 +32,7 @@ type OverlayEvent struct {
 var (
 	user32              = windows.NewLazySystemDLL("user32.dll")
 	procSetWindowsHook  = user32.NewProc("SetWindowsHookExW")
+	procUnhookWindows   = user32.NewProc("UnhookWindowsHookEx")
 	procCallNextHook    = user32.NewProc("CallNextHookEx")
 	procWindowFromPoint = user32.NewProc("WindowFromPoint")
 	procGetAncestor     = user32.NewProc("GetAncestor")
@@ -101,27 +104,38 @@ var (
 	shiftHeld atomic.Bool
 	sx, sy    atomic.Int32
 	lx, ly    atomic.Int32
+	hookLog   func(string)
 )
+
+func logHook(msg string) {
+	if hookLog != nil {
+		hookLog("[hook] " + msg)
+	}
+}
 
 func isShiftVK(vk uint32) bool { return vk == vkShift || vk == vkLShift || vk == vkRShift }
 func isCtrlVK(vk uint32) bool  { return vk == vkControl || vk == vkLControl || vk == vkRControl }
 
-func isExplorerWindow(pt point) bool {
+func windowClassAt(pt point) (string, bool) {
 	p := uint64(uint32(pt.X)) | (uint64(uint32(pt.Y)) << 32)
 	h, _, _ := procWindowFromPoint.Call(uintptr(p))
 	if h == 0 {
-		return false
+		return "<none>", false
 	}
 	root, _, _ := procGetAncestor.Call(h, gaRoot)
-	var buf [64]uint16
-	n, _, _ := procGetClassNameW.Call(root, uintptr(unsafe.Pointer(&buf[0])), 64)
+	target := root
+	if target == 0 {
+		target = h
+	}
+	var buf [128]uint16
+	n, _, _ := procGetClassNameW.Call(target, uintptr(unsafe.Pointer(&buf[0])), uintptr(len(buf)))
 	cls := windows.UTF16ToString(buf[:n])
 	switch cls {
 	case "CabinetWClass", "ExploreWClass", "Progman", "WorkerW",
 		"Microsoft.UI.Content.PopupWindowSiteBridge", "XamlExplorerHostIslandWindow":
-		return true
+		return cls, true
 	}
-	return false
+	return cls, false
 }
 
 // Nudge sends a +1/-1px relative mouse move tagged with slingExtraInfo so Windows
@@ -136,19 +150,33 @@ func Nudge() {
 
 // Park moves the overlay off-screen without destroying its WebView2 host.
 func Park(hwnd uintptr) {
+	if hwnd == 0 {
+		return
+	}
 	off := int32(-32000)
 	_, _, _ = procSetWindowPos.Call(hwnd, ^uintptr(0), uintptr(off), uintptr(off), 0, 0, swpNoSize|swpNoAct|swpShow)
 }
 
-// StartOverlayHooks installs read-only low-level mouse & keyboard hooks (zero disk I/O in hot path).
+// SetHookLogger attaches a logger for hook diagnostics (called outside hot mouse-move path).
+func SetHookLogger(fn func(string)) {
+	hookLog = fn
+}
+
+// StartOverlayHooks installs read-only low-level mouse & keyboard hooks on a locked OS thread
+// running its own Win32 message loop (required by Windows for WH_MOUSE_LL and WH_KEYBOARD_LL).
 func StartOverlayHooks(out chan<- OverlayEvent) {
 	emit := func(ev OverlayEvent) {
 		select {
 		case out <- ev:
 		default:
+			logHook(fmt.Sprintf("dropped event %s (channel full)", ev.Kind))
 		}
 	}
 	go func() {
+		// CRITICAL: Win32 low-level hooks MUST stay pinned to the OS thread that installed them.
+		runtime.LockOSThread()
+		defer runtime.UnlockOSThread()
+
 		mouseCB := syscall.NewCallback(func(code int, wp, lp uintptr) uintptr {
 			if code >= 0 {
 				info := (*msllHookStruct)(unsafe.Pointer(lp))
@@ -162,7 +190,11 @@ func StartOverlayHooks(out chan<- OverlayEvent) {
 						sy.Store(info.Pt.Y)
 						lx.Store(info.Pt.X)
 						ly.Store(info.Pt.Y)
-						srcOK.Store(isExplorerWindow(info.Pt))
+						cls, ok := windowClassAt(info.Pt)
+						srcOK.Store(ok)
+						if ok {
+							logHook(fmt.Sprintf("LBUTTONDOWN explorer=%s at (%d,%d)", cls, info.Pt.X, info.Pt.Y))
+						}
 					case wmMouseMove:
 						lx.Store(info.Pt.X)
 						ly.Store(info.Pt.Y)
@@ -171,6 +203,7 @@ func StartOverlayHooks(out chan<- OverlayEvent) {
 							dy := info.Pt.Y - sy.Load()
 							if dx*dx+dy*dy > 64 {
 								dragged.Store(true)
+								logHook(fmt.Sprintf("drag threshold crossed at (%d,%d)", info.Pt.X, info.Pt.Y))
 							}
 						}
 					case wmLBtnUp:
@@ -179,6 +212,7 @@ func StartOverlayHooks(out chan<- OverlayEvent) {
 						dragged.Store(false)
 						shiftHeld.Store(false)
 						if was {
+							logHook(fmt.Sprintf("LBUTTONUP release at (%d,%d)", info.Pt.X, info.Pt.Y))
 							emit(OverlayEvent{Kind: "release", X: info.Pt.X, Y: info.Pt.Y})
 						}
 					}
@@ -187,6 +221,7 @@ func StartOverlayHooks(out chan<- OverlayEvent) {
 			r, _, _ := procCallNextHook.Call(0, uintptr(code), wp, lp)
 			return r
 		})
+
 		keyCB := syscall.NewCallback(func(code int, wp, lp uintptr) uintptr {
 			if code >= 0 {
 				info := (*kbdllHookStruct)(unsafe.Pointer(lp))
@@ -197,16 +232,20 @@ func StartOverlayHooks(out chan<- OverlayEvent) {
 					}
 				} else if (msg == wmKeyDown || msg == wmSysKeyDown) && (info.Flags&0x10) == 0 {
 					if info.VkCode == vkEscape && active.Swap(false) {
+						logHook("ESC cancel")
 						emit(OverlayEvent{Kind: "cancel"})
 					} else if down.Load() && srcOK.Load() {
 						if isShiftVK(info.VkCode) {
 							wasHeld := shiftHeld.Swap(true)
 							if active.Load() && !wasHeld {
+								logHook("SHIFT toggle mode")
 								emit(OverlayEvent{Kind: "toggle"})
-							} else if !active.Swap(true) && dragged.Load() {
+							} else if dragged.Load() && !active.Swap(true) {
+								logHook(fmt.Sprintf("SHIFT show convert at (%d,%d)", lx.Load(), ly.Load()))
 								emit(OverlayEvent{Kind: "show", X: lx.Load(), Y: ly.Load(), Mode: ModeConvert})
 							}
-						} else if isCtrlVK(info.VkCode) && !active.Swap(true) && dragged.Load() {
+						} else if isCtrlVK(info.VkCode) && dragged.Load() && !active.Swap(true) {
+							logHook(fmt.Sprintf("CTRL show actions at (%d,%d)", lx.Load(), ly.Load()))
 							emit(OverlayEvent{Kind: "show", X: lx.Load(), Y: ly.Load(), Mode: ModeActions})
 						}
 					}
@@ -215,12 +254,28 @@ func StartOverlayHooks(out chan<- OverlayEvent) {
 			r, _, _ := procCallNextHook.Call(0, uintptr(code), wp, lp)
 			return r
 		})
-		_, _, _ = procSetWindowsHook.Call(whMouseLL, mouseCB, 0, 0)
-		_, _, _ = procSetWindowsHook.Call(whKeyboardLL, keyCB, 0, 0)
+
+		hMouse, _, mErr := procSetWindowsHook.Call(whMouseLL, mouseCB, 0, 0)
+		if hMouse == 0 {
+			logHook(fmt.Sprintf("ERROR SetWindowsHookExW(WH_MOUSE_LL) failed: %v", mErr))
+			return
+		}
+		defer procUnhookWindows.Call(hMouse)
+
+		hKey, _, kErr := procSetWindowsHook.Call(whKeyboardLL, keyCB, 0, 0)
+		if hKey == 0 {
+			logHook(fmt.Sprintf("ERROR SetWindowsHookExW(WH_KEYBOARD_LL) failed: %v", kErr))
+			return
+		}
+		defer procUnhookWindows.Call(hKey)
+
+		logHook(fmt.Sprintf("hooks installed OK (mouse=0x%x key=0x%x, OS thread locked)", hMouse, hKey))
+
 		var msg [48]byte
 		for {
 			r, _, _ := procGetMessageW.Call(uintptr(unsafe.Pointer(&msg[0])), 0, 0, 0)
 			if int32(r) <= 0 {
+				logHook(fmt.Sprintf("GetMessageW loop ended r=%d", int32(r)))
 				break
 			}
 			_, _, _ = procTranslateMsg.Call(uintptr(unsafe.Pointer(&msg[0])))

@@ -20,6 +20,7 @@
     "core:event:allow-emit",
     "autostart:allow-enable",
     "autostart:allow-disable",
-    "autostart:allow-is-enabled"
+    "autostart:allow-is-enabled",
+    "core:window:allow-start-dragging"
   ]
 }
