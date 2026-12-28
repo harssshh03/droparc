@@ -87,7 +87,7 @@ export function RedactBoxes({ value, onChange }: { value: Area[]; onChange: (a: 
         <div
           key={i}
           onPointerDown={(e) => follow(e, ref.current!, (dx, dy) => onChange(value.map((v, j) => (j === i ? { ...b, x: clamp(b.x + dx, 0, 1 - b.w), y: clamp(b.y + dy, 0, 1 - b.h) } : v))))}
-          className="absolute cursor-move bg-[#16181d]/85 ring-1 ring-white"
+          className="absolute cursor-move bg-black ring-1 ring-white"
           style={{ left: `${b.x * 100}%`, top: `${b.y * 100}%`, width: `${b.w * 100}%`, height: `${b.h * 100}%` }}
         >
           <button aria-label="Remove this box" className="btn icon absolute -top-3 -right-3 !size-6 rounded-full" onPointerDown={(e) => e.stopPropagation()} onClick={() => onChange(value.filter((_, j) => j !== i))}>

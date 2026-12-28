@@ -258,14 +258,19 @@ export function PdfSign() {
   const [page, setPage] = useState(0);
   const [saved, setSaved] = useState<Record<number, { items: Item[]; w: number; h: number }>>({});
   const [dim, setDim] = useState<[number, number]>([1, 1]);
+  // Until the page shows, its size is unknown and a signature would land in the wrong size.
+  const [ready, setReady] = useState(false);
   const sheet = useSheet();
   const d = useDraw("sign");
   const { value, error } = usePage(path, page, 1400);
-  useEffect(() => (setSaved({}), setPage(0), sheet.reset([])), [path]);
+  useEffect(() => (setSaved({}), setPage(0), setReady(false), sheet.reset([])), [path]);
 
   const pages = { ...saved, [page]: { items: sheet.items, w: dim[0], h: dim[1] } };
   const go = (p: number) => {
+    if (p === page) return;
     setSaved(pages);
+    setReady(false);
+    if (pages[p]) setDim([pages[p].w, pages[p].h]);
     sheet.reset(pages[p]?.items ?? []);
     d.setSel(null);
     setPage(p);
@@ -286,7 +291,7 @@ export function PdfSign() {
         <Stage src={value} error={error ?? count.error}>
           {(w, h) => (
             <>
-              <SetSize w={w} h={h} on={setDim} />
+              <SetSize w={w} h={h} on={(s) => (setDim(s), setReady(true))} />
               <DrawSheet w={w} h={h} sheet={sheet} d={d} />
             </>
           )}
@@ -294,7 +299,9 @@ export function PdfSign() {
       }
     >
       <PageNav page={page} count={count.value ?? 1} onPage={go} />
-      <DrawTools d={d} sheet={sheet} w={dim[0]} h={dim[1]} />
+      <div inert={!ready} className={`space-y-3.5 ${ready ? "" : "opacity-50"}`}>
+        <DrawTools d={d} sheet={sheet} w={dim[0]} h={dim[1]} />
+      </div>
     </Pane>
   );
 }
