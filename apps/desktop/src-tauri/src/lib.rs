@@ -1,6 +1,6 @@
 //! DropArc for Windows: tray app, drag wheel, studio, shelf and quick panel.
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicBool, Ordering::Relaxed};
+use std::sync::atomic::{AtomicBool, AtomicU32, Ordering::Relaxed};
 use std::time::Duration;
 
 use droparc_engine as engine;
@@ -14,6 +14,7 @@ mod clip;
 mod hook;
 mod jobs;
 mod logfile;
+mod selection;
 mod settings;
 mod share;
 mod system;
@@ -26,6 +27,8 @@ use settings::Settings;
 static WHEEL_BUSY: AtomicBool = AtomicBool::new(false);
 /// The dragged file has reached the wheel window.
 static WHEEL_ENTERED: AtomicBool = AtomicBool::new(false);
+/// Counts the wheels, so a late timer never closes a newer one.
+static WHEEL_COUNT: AtomicU32 = AtomicU32::new(0);
 /// The colour picker is open, so the quick panel must stay although it lost the focus.
 static PANEL_HOLD: AtomicBool = AtomicBool::new(false);
 
@@ -264,7 +267,7 @@ async fn open_practice() -> Result<(), String> {
     std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
     let md = dir.join("Try me.md");
     if !md.exists() {
-        std::fs::write(&md, "# Hello from DropArc\n\nDrag this file, tap Shift, and drop it on PDF.\n").map_err(|e| e.to_string())?;
+        std::fs::write(&md, "# Hello from DropArc\n\nClick this file, tap Shift, and pick PDF.\n").map_err(|e| e.to_string())?;
     }
     let png = dir.join("Try me.png");
     if !png.exists() {
@@ -320,6 +323,7 @@ fn wheel_entered() {
 
 #[tauri::command]
 fn wheel_busy() {
+    hook::unpin();
     WHEEL_BUSY.store(true, Relaxed);
 }
 
@@ -343,6 +347,7 @@ fn wheel(app: &AppHandle) -> Option<(tauri::WebviewWindow, *mut std::ffi::c_void
 
 /// Keeps the wheel off screen instead of hidden, so it is ready to receive a drag at once.
 fn park(app: &AppHandle) {
+    hook::unpin();
     if let Some((_, h)) = wheel(app) {
         hook::park(h);
     }
@@ -364,6 +369,20 @@ struct Open {
     wheel: u8,
     /// What is behind the wheel, as base64 RGBA
     glass: String,
+    /// The selected files. Empty during a drag, which brings its own.
+    paths: Vec<String>,
+}
+
+/// Shows the wheel around a point and returns its number.
+fn show_wheel(w: &tauri::WebviewWindow, h: *mut std::ffi::c_void, (x, y): (i32, i32), wheel: u8, paths: Vec<String>) -> u32 {
+    WHEEL_BUSY.store(false, Relaxed);
+    WHEEL_ENTERED.store(false, Relaxed);
+    let n = WHEEL_COUNT.fetch_add(1, Relaxed) + 1;
+    let at = hook::place(x, y, WHEEL_SIZE);
+    log(format!("wheel opened at {x},{y} {}", if paths.is_empty() { "for a drag" } else { "for the selection" }));
+    let _ = w.emit("wheel-open", Open { wheel, glass: engine::b64_encode(&hook::behind(at)), paths });
+    hook::show(h, at);
+    n
 }
 
 fn start_wheel(app: AppHandle) {
@@ -378,12 +397,8 @@ fn start_wheel(app: AppHandle) {
             let Some((w, h)) = wheel(&app) else { continue };
             match ev {
                 hook::Ev::Show(x, y, wheel) => {
-                    WHEEL_BUSY.store(false, Relaxed);
-                    WHEEL_ENTERED.store(false, Relaxed);
-                    let at = hook::place(x, y, WHEEL_SIZE);
-                    let _ = w.emit("wheel-open", Open { wheel, glass: engine::b64_encode(&hook::behind(at)) });
-                    hook::show(h, at);
-                    log(format!("wheel opened at {x},{y}"));
+                    hook::unpin();
+                    let n = show_wheel(&w, h, (x, y), wheel, Vec::new());
                     // Windows only notices the new drop target when the mouse moves, so nudge it.
                     hook::nudge();
                     let app = app.clone();
@@ -396,12 +411,40 @@ fn start_wheel(app: AppHandle) {
                             hook::nudge();
                         }
                         std::thread::sleep(Duration::from_millis(900));
-                        if !WHEEL_ENTERED.load(Relaxed) {
+                        if !WHEEL_ENTERED.load(Relaxed) && WHEEL_COUNT.load(Relaxed) == n {
                             // Nothing is being dragged, for example a selection box in Explorer.
                             log("no file reached the wheel, closing it");
                             close(&app);
                         }
                     });
+                }
+                hook::Ev::Alt => {
+                    if hook::files_window().is_some() {
+                        hook::quiet_alt();
+                    }
+                }
+                hook::Ev::Tap(p) => match hook::pinned() {
+                    // The same key again puts the wheel away.
+                    Some(now) if now == p => close(&app),
+                    Some(_) => {
+                        hook::pin(p);
+                        let _ = w.emit("wheel-page", p);
+                    }
+                    None => {
+                        let Some(front) = hook::files_window().map(|h| h as isize) else { continue };
+                        let at = hook::pointer();
+                        // Explorer may be slow to answer, so ask it on another thread.
+                        std::thread::spawn(move || match selection::files(front as _) {
+                            Ok(paths) if !paths.is_empty() => hook::send(hook::Ev::Files(at.0, at.1, p, paths)),
+                            Ok(_) => log("key tapped, but no file is selected"),
+                            Err(e) => log(format!("could not read the selection: {e}")),
+                        });
+                    }
+                },
+                hook::Ev::Files(x, y, wheel, paths) => {
+                    if hook::pin(wheel) {
+                        show_wheel(&w, h, (x, y), wheel, paths);
+                    }
                 }
                 hook::Ev::Page(p) => drop(w.emit("wheel-page", p)),
                 hook::Ev::Cancel => {
@@ -409,11 +452,11 @@ fn start_wheel(app: AppHandle) {
                     close(&app);
                 }
                 hook::Ev::Release => {
-                    let app = app.clone();
+                    let (app, n) = (app.clone(), WHEEL_COUNT.load(Relaxed));
                     std::thread::spawn(move || {
                         // The drop itself arrives a moment after the button goes up.
                         std::thread::sleep(Duration::from_millis(700));
-                        if !WHEEL_BUSY.load(Relaxed) {
+                        if !WHEEL_BUSY.load(Relaxed) && WHEEL_COUNT.load(Relaxed) == n {
                             close(&app);
                         }
                     });

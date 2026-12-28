@@ -1,26 +1,36 @@
-//! Watches the mouse and keyboard (read only, never blocks input) for a file being dragged out of
-//! File Explorer or the desktop. Tapping a key during the drag opens its wheel (convert, tools or
-//! files); tapping another key switches. The hook callbacks do no disk or window work, so the mouse stays smooth.
+//! Watches the mouse and keyboard (never blocks input) for the three wheel keys. Tapping one on its own
+//! opens its wheel (convert, tools or files) for the files selected in File Explorer or on the desktop;
+//! tapping one while dragging a file opens it for that file. Tapping another key switches.
+//! The hook callbacks do no disk work and never wait for another program, so the mouse stays smooth.
 use std::ffi::c_void;
-use std::sync::atomic::{AtomicBool, AtomicI32, AtomicU16, AtomicU8, Ordering::Relaxed};
+use std::sync::atomic::{AtomicBool, AtomicI32, AtomicIsize, AtomicU16, AtomicU32, AtomicU8, Ordering::Relaxed};
 use std::sync::{mpsc::Sender, Mutex, OnceLock};
 use windows_sys::Win32::Foundation::{LPARAM, LRESULT, POINT, RECT, WPARAM};
 use windows_sys::Win32::Graphics::Gdi::*;
 use windows_sys::Win32::UI::HiDpi::{GetDpiForMonitor, MDT_EFFECTIVE_DPI};
 use windows_sys::Win32::UI::Input::KeyboardAndMouse::{
-    SendInput, INPUT, INPUT_0, INPUT_MOUSE, MOUSEEVENTF_MOVE, MOUSEINPUT, VK_CONTROL, VK_ESCAPE, VK_LCONTROL,
-    VK_LMENU, VK_LSHIFT, VK_MENU, VK_RCONTROL, VK_RMENU, VK_RSHIFT, VK_SHIFT,
+    GetAsyncKeyState, SendInput, INPUT, INPUT_0, INPUT_KEYBOARD, INPUT_MOUSE, KEYBDINPUT, KEYEVENTF_KEYUP,
+    MOUSEEVENTF_MOVE, MOUSEINPUT, VK_CONTROL, VK_ESCAPE, VK_LBUTTON, VK_LCONTROL, VK_LMENU, VK_LSHIFT, VK_LWIN, VK_MENU,
+    VK_RBUTTON, VK_RCONTROL, VK_RMENU, VK_RSHIFT, VK_RWIN, VK_SHIFT,
 };
 use windows_sys::Win32::UI::WindowsAndMessaging::*;
 
 use crate::logfile::log;
 
-/// Marks our own tiny mouse nudge, so only that is ignored. Touchpad drags also look "injected".
-const OUR_NUDGE: usize = 0x534C_494E;
+/// Marks the input we make ourselves, so only that is ignored. Touchpad drags also look "injected".
+const OURS: usize = 0x534C_494E;
+/// A key held longer than this was not a tap
+const TAP_MS: u32 = 800;
 
 pub enum Ev {
     /// Open at a point, with this wheel (0 convert, 1 tools, 2 files)
     Show(i32, i32, u8),
+    /// A wheel key was tapped on its own, with nothing being dragged
+    Tap(u8),
+    /// Open at a point for these selected files
+    Files(i32, i32, u8, Vec<String>),
+    /// Alt went down, which would open the menu of the window in front
+    Alt,
     Page(u8),
     Cancel,
     Release,
@@ -35,6 +45,12 @@ static OPEN: AtomicBool = AtomicBool::new(false);
 static ARMED: AtomicU8 = AtomicU8::new(0);
 /// Filters out key repeat while a key is held
 static HELD: AtomicU8 = AtomicU8::new(0);
+/// The wheel key that is down and may become a tap: its number plus one, and since when
+static TAP: AtomicU8 = AtomicU8::new(0);
+static TAP_AT: AtomicU32 = AtomicU32::new(0);
+/// The wheel is open for selected files and waits for a click: its number plus one
+static PINNED: AtomicU8 = AtomicU8::new(0);
+static WHEEL: AtomicIsize = AtomicIsize::new(0);
 static START_X: AtomicI32 = AtomicI32::new(0);
 static START_Y: AtomicI32 = AtomicI32::new(0);
 static LAST_X: AtomicI32 = AtomicI32::new(0);
@@ -58,17 +74,60 @@ fn wheel_of(vk: u32) -> Option<u8> {
     KEYS.iter().position(|k| k.load(Relaxed) == plain).map(|i| i as u8)
 }
 
-fn root_class_at(pt: POINT) -> String {
+fn root_at(pt: POINT) -> *mut c_void {
     unsafe {
         let h = WindowFromPoint(pt);
-        if h as usize == 0 {
-            return String::new();
-        }
-        let root = GetAncestor(h, GA_ROOT);
-        let mut buf = [0u16; 64];
-        let n = GetClassNameW(root, buf.as_mut_ptr(), 64).max(0) as usize;
-        String::from_utf16_lossy(&buf[..n])
+        if h.is_null() { h } else { GetAncestor(h, GA_ROOT) }
     }
+}
+
+fn class_of(h: *mut c_void) -> String {
+    let mut buf = [0u16; 64];
+    let n = unsafe { GetClassNameW(h, buf.as_mut_ptr(), 64) }.max(0) as usize;
+    String::from_utf16_lossy(&buf[..n])
+}
+
+/// The File Explorer window or desktop the user is in, unless they are typing a name there.
+pub fn files_window() -> Option<*mut c_void> {
+    unsafe {
+        let h = GetForegroundWindow();
+        if h.is_null() || !matches!(class_of(h).as_str(), "CabinetWClass" | "ExploreWClass" | "Progman" | "WorkerW") {
+            return None;
+        }
+        let mut g: GUITHREADINFO = std::mem::zeroed();
+        g.cbSize = std::mem::size_of::<GUITHREADINFO>() as u32;
+        let typing = GetGUIThreadInfo(GetWindowThreadProcessId(h, std::ptr::null_mut()), &mut g) != 0 && class_of(g.hwndFocus) == "Edit";
+        (!typing).then_some(h)
+    }
+}
+
+pub fn pointer() -> (i32, i32) {
+    let mut pt = POINT { x: 0, y: 0 };
+    unsafe { GetCursorPos(&mut pt) };
+    (pt.x, pt.y)
+}
+
+/// Keeps the wheel open until a click or another key. False when a drag has just opened it.
+pub fn pin(wheel: u8) -> bool {
+    let free = !OPEN.load(Relaxed);
+    if free {
+        PINNED.store(wheel + 1, Relaxed);
+    }
+    free
+}
+
+pub fn unpin() {
+    PINNED.store(0, Relaxed);
+}
+
+pub fn pinned() -> Option<u8> {
+    PINNED.load(Relaxed).checked_sub(1)
+}
+
+/// Another modifier or a mouse button is down, so this key belongs to a shortcut or a selection.
+fn others_down(wheel: u8) -> bool {
+    let own = KEYS[wheel as usize].load(Relaxed);
+    !cfg!(test) && [VK_SHIFT, VK_CONTROL, VK_MENU, VK_LWIN, VK_RWIN, VK_LBUTTON, VK_RBUTTON].iter().any(|k| *k != own && unsafe { GetAsyncKeyState(*k as i32) } < 0)
 }
 
 fn is_file_manager_class(class: &str) -> bool {
@@ -83,7 +142,7 @@ fn is_file_manager_class(class: &str) -> bool {
     )
 }
 
-fn send(ev: Ev) {
+pub fn send(ev: Ev) {
     if let Some(tx) = TX.get() {
         if let Ok(tx) = tx.lock() {
             let _ = tx.send(ev);
@@ -100,8 +159,16 @@ fn open(x: i32, y: i32, wheel: u8) {
 unsafe extern "system" fn mouse_proc(code: i32, wparam: WPARAM, lparam: LPARAM) -> LRESULT {
     if code >= 0 {
         let info = &*(lparam as *const MSLLHOOKSTRUCT);
-        if info.dwExtraInfo != OUR_NUDGE {
+        if info.dwExtraInfo != OURS {
             let pt = info.pt;
+            if !matches!(wparam as u32, WM_MOUSEMOVE | WM_LBUTTONUP) {
+                // Shift+click, Ctrl+click and Ctrl+scroll are not taps.
+                TAP.store(0, Relaxed);
+            }
+            if matches!(wparam as u32, WM_LBUTTONDOWN | WM_RBUTTONDOWN | WM_MBUTTONDOWN) && pinned().is_some() && root_at(pt) as isize != WHEEL.load(Relaxed) {
+                unpin();
+                send(Ev::Cancel);
+            }
             match wparam as u32 {
                 WM_LBUTTONDOWN => {
                     OPEN.store(false, Relaxed);
@@ -111,7 +178,7 @@ unsafe extern "system" fn mouse_proc(code: i32, wparam: WPARAM, lparam: LPARAM) 
                     START_Y.store(pt.y, Relaxed);
                     LAST_X.store(pt.x, Relaxed);
                     LAST_Y.store(pt.y, Relaxed);
-                    PRESSED.store(is_file_manager_class(&root_class_at(pt)), Relaxed);
+                    PRESSED.store(is_file_manager_class(&class_of(root_at(pt))), Relaxed);
                 }
                 WM_MOUSEMOVE if PRESSED.load(Relaxed) => {
                     LAST_X.store(pt.x, Relaxed);
@@ -131,10 +198,13 @@ unsafe extern "system" fn mouse_proc(code: i32, wparam: WPARAM, lparam: LPARAM) 
                 }
                 WM_LBUTTONUP => {
                     PRESSED.store(false, Relaxed);
-                    DRAGGING.store(false, Relaxed);
-                    ARMED.store(0, Relaxed);
+                    let dragged = DRAGGING.swap(false, Relaxed);
+                    let armed = ARMED.swap(0, Relaxed);
                     if OPEN.swap(false, Relaxed) {
                         send(Ev::Release);
+                    } else if armed > 0 && !dragged {
+                        // Clicked the file and tapped the key in one quick go
+                        send(Ev::Tap(armed - 1));
                     }
                 }
                 _ => {}
@@ -146,7 +216,11 @@ unsafe extern "system" fn mouse_proc(code: i32, wparam: WPARAM, lparam: LPARAM) 
 
 unsafe extern "system" fn key_proc(code: i32, wparam: WPARAM, lparam: LPARAM) -> LRESULT {
     if code >= 0 {
-        let vk = (*(lparam as *const KBDLLHOOKSTRUCT)).vkCode;
+        let info = &*(lparam as *const KBDLLHOOKSTRUCT);
+        if info.dwExtraInfo == OURS {
+            return CallNextHookEx(std::ptr::null_mut(), code, wparam, lparam);
+        }
+        let vk = info.vkCode;
         let down = matches!(wparam as u32, WM_KEYDOWN | WM_SYSKEYDOWN);
         if let Some(wheel) = wheel_of(vk) {
             let bit = 1 << wheel;
@@ -160,9 +234,23 @@ unsafe extern "system" fn key_proc(code: i32, wparam: WPARAM, lparam: LPARAM) ->
                 } else {
                     ARMED.store(wheel + 1, Relaxed);
                 }
+            } else if down && !repeat {
+                // Two keys at once are a shortcut, so neither is a tap.
+                let alone = TAP.load(Relaxed) == 0 && !others_down(wheel);
+                TAP.store(if alone { wheel + 1 } else { 0 }, Relaxed);
+                TAP_AT.store(info.time, Relaxed);
+                if alone && matches!(vk as u16, VK_LMENU | VK_RMENU | VK_MENU) {
+                    send(Ev::Alt);
+                }
+            } else if !down && TAP.swap(0, Relaxed) == wheel + 1 && info.time.wrapping_sub(TAP_AT.load(Relaxed)) < TAP_MS {
+                send(Ev::Tap(wheel));
             }
-        } else if down && vk == VK_ESCAPE as u32 && OPEN.swap(false, Relaxed) {
-            send(Ev::Cancel);
+        } else if down {
+            TAP.store(0, Relaxed);
+            // Any other key means the user went on with something else.
+            if PINNED.swap(0, Relaxed) > 0 || vk == VK_ESCAPE as u32 && OPEN.swap(false, Relaxed) {
+                send(Ev::Cancel);
+            }
         }
     }
     CallNextHookEx(std::ptr::null_mut(), code, wparam, lparam)
@@ -186,6 +274,7 @@ pub fn start(tx: Sender<Ev>) {
 }
 
 pub fn prepare(hwnd: *mut c_void) {
+    WHEEL.store(hwnd as isize, Relaxed);
     unsafe {
         let ex = GetWindowLongPtrW(hwnd, GWL_EXSTYLE);
         SetWindowLongPtrW(hwnd, GWL_EXSTYLE, ex | (WS_EX_NOACTIVATE | WS_EX_TOOLWINDOW | WS_EX_TOPMOST) as isize);
@@ -228,9 +317,8 @@ pub fn show(hwnd: *mut c_void, (x, y, size): (i32, i32, i32)) {
 /// Shows the window as a note at the bottom of the screen the pointer is on.
 pub fn note(hwnd: *mut c_void, w: f32, h: f32) {
     unsafe {
-        let mut pt = POINT { x: 0, y: 0 };
-        GetCursorPos(&mut pt);
-        let (r, s) = monitor(pt);
+        let (x, y) = pointer();
+        let (r, s) = monitor(POINT { x, y });
         let (w, h) = ((w * s).round() as i32, (h * s).round() as i32);
         put(hwnd, (r.left + r.right - w) / 2, r.bottom - h - (16.0 * s) as i32, w, h);
     }
@@ -280,11 +368,78 @@ pub fn nudge() {
                     mouseData: 0,
                     dwFlags: MOUSEEVENTF_MOVE,
                     time: 0,
-                    dwExtraInfo: OUR_NUDGE,
+                    dwExtraInfo: OURS,
                 },
             },
         };
         let inputs = [mk(1), mk(-1)];
         SendInput(2, inputs.as_ptr(), std::mem::size_of::<INPUT>() as i32);
+    }
+}
+
+/// Presses a key that means nothing while Alt is down. Without it, letting go of Alt opens the window's menu.
+pub fn quiet_alt() {
+    unsafe {
+        let mk = |up: u32| INPUT { r#type: INPUT_KEYBOARD, Anonymous: INPUT_0 { ki: KEYBDINPUT { wVk: 0xE8, wScan: 0, dwFlags: up, time: 0, dwExtraInfo: OURS } } };
+        let inputs = [mk(0), mk(KEYEVENTF_KEYUP)];
+        SendInput(2, inputs.as_ptr(), std::mem::size_of::<INPUT>() as i32);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const C: u32 = 0x43;
+
+    /// Feeds the hooks made-up input. Nothing reaches Windows.
+    fn key(vk: u32, down: bool, time: u32) {
+        let k = KBDLLHOOKSTRUCT { vkCode: vk, scanCode: 0, flags: 0, time, dwExtraInfo: 0 };
+        unsafe { key_proc(0, if down { WM_KEYDOWN } else { WM_KEYUP } as WPARAM, &k as *const _ as LPARAM) };
+    }
+    fn mouse(msg: u32) {
+        let m = MSLLHOOKSTRUCT { pt: POINT { x: -30000, y: -30000 }, mouseData: 0, flags: 0, time: 0, dwExtraInfo: 0 };
+        unsafe { mouse_proc(0, msg as WPARAM, &m as *const _ as LPARAM) };
+    }
+
+    #[test]
+    fn only_a_key_tapped_on_its_own_opens_a_wheel() {
+        let (tx, rx) = std::sync::mpsc::channel();
+        let _ = TX.set(Mutex::new(tx));
+        let got = || rx.try_iter().map(|e| match e { Ev::Tap(w) => format!("tap{w}"), Ev::Cancel => "cancel".into(), Ev::Alt => "alt".into(), _ => "other".into() }).collect::<Vec<_>>().join(" ");
+        let (shift, ctrl, alt) = (VK_LSHIFT as u32, VK_LCONTROL as u32, VK_LMENU as u32);
+        let tap = |vk| (key(vk, true, 0), key(vk, false, 90));
+
+        tap(shift);
+        assert_eq!(got(), "tap0");
+        tap(ctrl);
+        assert_eq!(got(), "tap1");
+        tap(alt);
+        assert_eq!(got(), "alt tap2");
+
+        // Ctrl+C, in both orders of letting go
+        (key(ctrl, true, 0), key(C, true, 40), key(C, false, 80), key(ctrl, false, 120));
+        (key(ctrl, true, 0), key(C, true, 40), key(ctrl, false, 80), key(C, false, 120));
+        // Ctrl+Shift, then the key that is still down
+        (key(ctrl, true, 0), key(shift, true, 40), key(shift, false, 80), key(ctrl, false, 120));
+        // Shift+click and Ctrl+scroll
+        (key(shift, true, 0), mouse(WM_LBUTTONDOWN), mouse(WM_LBUTTONUP), key(shift, false, 200));
+        (key(ctrl, true, 0), mouse(WM_MOUSEWHEEL), key(ctrl, false, 200));
+        // Held, with key repeat
+        (key(shift, true, 0), key(shift, true, 500), key(shift, true, 900), key(shift, false, 1000));
+        assert_eq!(got(), "");
+
+        // While the wheel waits: a wheel key switches it, any other key or a click elsewhere closes it.
+        assert!(pin(0));
+        tap(ctrl);
+        assert_eq!((got().as_str(), pinned()), ("tap1", Some(0)));
+        (key(C, true, 0), key(C, false, 50));
+        assert_eq!((got().as_str(), pinned()), ("cancel", None));
+        assert!(pin(2));
+        WHEEL.store(1, Relaxed);
+        (mouse(WM_LBUTTONDOWN), mouse(WM_LBUTTONUP));
+        assert_eq!((got().as_str(), pinned()), ("cancel", None));
+        tap(shift);
+        assert_eq!(got(), "tap0");
     }
 }

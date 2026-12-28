@@ -43,7 +43,7 @@ export function Disc({ slices, over, onOver, name }: { slices: Slice[]; over: nu
       <div className="pointer-events-none absolute inset-0 grid place-items-center">
         <div className="flex flex-col items-center gap-1.5">
           <span className="text-xs font-medium text-mute">{name}</span>
-          <span className="rounded-full bg-acc px-3 py-1 text-sm font-semibold text-white">{slices[over].label}</span>
+          <span className="rounded-full bg-acc px-2.5 py-0.5 text-[13px] font-medium text-white">{slices[over].label}</span>
         </div>
       </div>
     </div>

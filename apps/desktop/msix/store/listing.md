@@ -11,13 +11,13 @@ DropArc
 ## Short description
 
 ```
-Drag a file, tap a key, and drop it on a wheel. DropArc converts, crops, compresses, signs and shares files on your PC, offline, with no account and no uploads.
+Click a file, tap a key, and pick from a wheel. DropArc converts, crops, compresses, signs and shares files on your PC, offline, with no account and no uploads.
 ```
 
 ## Description
 
 ```
-DropArc works right where your files are. Start dragging a file in File Explorer and tap a key. A wheel opens. Drop the file on what you want, and the new file appears next to the original.
+DropArc works right where your files are. Click a file in File Explorer and tap a key. A wheel opens. Pick what you want, and the new file appears next to the original. You can also drag the file and drop it on the wheel.
 
 Everything runs on your PC. No account, no upload, no internet needed.
 
@@ -81,7 +81,7 @@ Fluxo is now DropArc, with a new look and a lot more to do.
 ## Product features (one per line)
 
 ```
-Convert files while you drag them in File Explorer
+Convert files right in File Explorer: click, tap a key, pick
 Works offline, with no account and no uploads
 Pictures: crop, compress, resize, draw, add a background, redact
 PDF: sign, merge, split, reorder, compress, redact, lock
@@ -120,7 +120,7 @@ Remove the old Fluxo screenshots and logos.
 
 Screenshot captions, if you want them:
 
-1. Drag a file, tap Shift, drop it on a format
+1. Tap Shift, pick a format
 2. Shift converts, Ctrl opens tools, Alt handles files
 3. Crop, add a background, compress and more
 4. Sign, fill and reorder PDFs

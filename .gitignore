@@ -14,4 +14,5 @@ apps/desktop/msix/*.msix
 # Screen recordings used as design reference
 droparc-ref/
 intro-videos-ref/
+examples/
 *.tsbuildinfo

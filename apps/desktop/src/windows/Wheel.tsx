@@ -1,6 +1,6 @@
 import { getCurrentWebview } from "@tauri-apps/api/webview";
 import { Check, FolderOpen, TriangleAlert, Undo2, X } from "lucide-react";
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type MouseEvent } from "react";
 import { fileAction } from "../lib/actions";
 import { Disc, hit, type DiscSlice } from "../lib/Disc";
 import { cleanup, inspect, invoke, openTool, runOp, undo, useEvent, type Done, type Info, type Op, type Toast } from "../lib/ipc";
@@ -45,7 +45,7 @@ const pick = (info: Info, wanted: number) => {
 
 export default function WheelWindow() {
   useSettings();
-  const [open, setOpen] = useState<{ wheel: number; glass: string; n: number } | null>(null);
+  const [open, setOpen] = useState<{ wheel: number; glass: string; paths: string[]; n: number } | null>(null);
   const [info, setInfo] = useState<Info | null>(null);
   const [over, setOver] = useState(-1);
   const [notes, setNotes] = useState<Note[]>([]);
@@ -125,7 +125,7 @@ export default function WheelWindow() {
 
   // ---- The wheel ----
 
-  useEvent<{ wheel: number; glass: string }>("wheel-open", (p) => {
+  useEvent<{ wheel: number; glass: string; paths: string[] }>("wheel-open", (p) => {
     looked.current = null;
     setInfo(null);
     setOver(-1);
@@ -133,6 +133,7 @@ export default function WheelWindow() {
     // At once, not after drawing: the file can arrive before the next frame.
     live.current = { open: next, cur: null };
     setOpen(next);
+    if (p.paths.length) void look(p.paths).catch(() => {});
     void sound("open");
   });
   useEvent<number>("wheel-page", (wheel) => {
@@ -195,7 +196,18 @@ export default function WheelWindow() {
   if (open) {
     const s = cur?.slices[over];
     const about = info && (info.count > 1 ? `${info.count} files` : info.bytes ? fmtSize(info.bytes) : "Folder");
-    return <Disc key={open.n} className="bloom" slices={cur?.slices ?? []} over={over} glass={open.glass} name={cur?.name} pill={s ? s.label : about} />;
+    const at = (e: MouseEvent) => hit(e.clientX, e.clientY, cur?.slices.length ?? 0, innerWidth);
+    // Selected files wait for a click. During a drag Windows sends no pointer events, only the drop.
+    const mouse = open.paths.length > 0 && {
+      onMouseMove: (e: MouseEvent) => setOver(at(e)),
+      onMouseLeave: () => setOver(-1),
+      onClick: (e: MouseEvent) => void land(open.paths, e.clientX, e.clientY),
+    };
+    return (
+      <div className={over >= 0 ? "cursor-pointer" : ""} {...mouse}>
+        <Disc key={open.n} className="bloom" slices={cur?.slices ?? []} over={over} glass={open.glass} name={cur?.name} pill={s ? s.label : about} />
+      </div>
+    );
   }
   if (!notes.length) return null;
   return (

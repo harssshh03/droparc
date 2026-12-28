@@ -19,7 +19,8 @@ One page, several windows. `main.tsx` picks the view from the address (`#wheel`,
 | File | Job |
 |---|---|
 | `lib.rs` | Start-up, tray, shortcuts, the wheel's life cycle |
-| `hook.rs` | Notices a drag and the three wheel keys, and takes the small screen picture that makes the wheel look like glass. It only reads input, and does no slow work. |
+| `hook.rs` | Notices the three wheel keys, tapped on their own or during a drag, and takes the small screen picture that makes the wheel look like glass. It does no slow work. |
+| `selection.rs` | Asks File Explorer which files are selected. |
 | `jobs.rs` | Runs every tool: progress, cancel, history, undo |
 | `windows.rs` | Creates windows when they are first needed |
 | `clip.rs`, `share.rs`, `system.rs` | Clipboard, share window, system actions |

@@ -12,6 +12,9 @@ pnpm test:desktop
 These need a real mouse, a real desktop or a helper program.
 
 **Wheel**
+- [ ] Click a file in Explorer, tap Shift: the wheel opens at the pointer. Click PDF. Same with Ctrl, Alt, several files, a second Explorer tab, and on the Desktop.
+- [ ] Ctrl+C, Ctrl+click, Shift+click, Ctrl+scroll, renaming a file and Alt+Tab don't open a wheel. Alt doesn't open Explorer's own menu.
+- [ ] With the wheel open: the same key, Esc and a click outside close it.
 - [ ] Drag a file in Explorer with a mouse, tap Shift: the wheel opens at the pointer. Same with a touchpad, and from the Desktop.
 - [ ] Drop on PDF: the new file appears next to the original, and the original is still there. Undo removes the new one.
 - [ ] Ctrl opens Tools, Alt opens Files. Tapping another key switches. Drop in the middle: nothing happens.
