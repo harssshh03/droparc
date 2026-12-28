@@ -8,11 +8,10 @@ One page, several windows. `main.tsx` picks the view from the address (`#wheel`,
 
 | Folder | What is in it |
 |---|---|
-| `windows/` | Main window, settings, wheel with its notes, floating files, quick panel, screen stickers |
+| `windows/` | Main window, settings, wheel with its notes, floating files, quick panel |
 | `studio/` | The tool panel: `images`, `pdfs` and `media` tools, plus the shared drawing sheet, crop boxes and drag-to-sort list |
 | `lib/tools.ts` | The list of tools. The wheel, home page and tool panel all read it. |
 | `lib/Disc.tsx`, `lib/Demo.tsx` | The drawing of the wheel, and the short film on the home page that uses it |
-| `lib/stickers.ts` | The sticker drawings |
 | `lib/ipc.ts` | Every call to the backend goes through here |
 
 ## Backend (`src-tauri/src`)

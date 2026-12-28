@@ -261,7 +261,7 @@ impl Doc {
             name
         });
         let t = esc(title);
-        let uid = format!("urn:fluxo:{:x}", title.bytes().fold(0xcbf29ce484222325u64, |h, b| (h ^ b as u64).wrapping_mul(0x100000001b3)));
+        let uid = format!("urn:droparc:{:x}", title.bytes().fold(0xcbf29ce484222325u64, |h, b| (h ^ b as u64).wrapping_mul(0x100000001b3)));
         let mut z = ZipOut::new();
         z.add_stored("mimetype", b"application/epub+zip")?;
         z.add("META-INF/container.xml", br#"<?xml version="1.0"?><container version="1.0" xmlns="urn:oasis:names:tc:opendocument:xmlns:container"><rootfiles><rootfile full-path="OEBPS/content.opf" media-type="application/oebps-package+xml"/></rootfiles></container>"#)?;

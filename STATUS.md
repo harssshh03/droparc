@@ -1,4 +1,4 @@
-# Status: version 0.4.0
+# Status: version 0.4.1
 
 28 December 2026. Windows only; macOS comes later.
 
@@ -8,8 +8,9 @@
 |---|---|
 | Conversions: pictures, PDF, documents, spreadsheets, subtitles, archives | Automatic tests |
 | Picture tools, PDF tools, reading text and QR codes, file actions | Automatic tests |
-| Main window, wheel notes, tool panels, floating files, quick panel, screen stickers | Opened and used in the real app |
-| Drawing, stickers, crop, redact, page sorting, signing, trim handles, the three wheels | Pointer tests in a browser with a stand-in backend |
+| Main window, wheel notes, tool panels, floating files, quick panel | Opened and used in the real app |
+| Drawing, crop, redact, page sorting, signing, trim handles, the three wheels | Pointer tests in a browser with a stand-in backend |
+| The website, with the intro film and its sound | Built, then opened in a browser at desktop and phone size |
 | A real mouse drag onto the wheel | Once, from a small test window. The new file appeared next to the original. |
 
 ## Not tested yet
@@ -22,7 +23,6 @@
 | Dragging floating files out, the share window, picking a colour | Need a person at the PC |
 | Installing the helpers from the app | Changes the PC |
 | Running the Store package (MSIX) | Built, not installed |
-| The website | Its missing files are back, but it hasn't been built since |
 
 `TEST.md` has the steps for these.
 

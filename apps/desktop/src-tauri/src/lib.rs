@@ -1,4 +1,4 @@
-//! DropArc for Windows: tray app, drag wheel, studio, shelf, quick panel and screen stickers.
+//! DropArc for Windows: tray app, drag wheel, studio, shelf and quick panel.
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering::Relaxed};
 use std::time::Duration;
@@ -236,7 +236,7 @@ fn get_settings() -> Settings {
 #[tauri::command]
 async fn save_settings(app: AppHandle, settings: Settings) -> Result<(), String> {
     let old = settings::get();
-    if (&old.panel_shortcut, &old.sticker_shortcut) != (&settings.panel_shortcut, &settings.sticker_shortcut) {
+    if old.panel_shortcut != settings.panel_shortcut {
         if let Err(e) = register_shortcuts(&app, &settings) {
             let _ = register_shortcuts(&app, &old);
             return Err(e);
@@ -428,34 +428,31 @@ fn start_wheel(app: AppHandle) {
 fn register_shortcuts(app: &AppHandle, s: &Settings) -> Result<(), String> {
     let g = app.global_shortcut();
     let _ = g.unregister_all();
-    for (keys, panel) in [(&s.panel_shortcut, true), (&s.sticker_shortcut, false)] {
-        if keys.is_empty() {
-            continue;
-        }
-        g.on_shortcut(keys.as_str(), move |app, _, ev| {
-            if ev.state() == ShortcutState::Pressed {
-                let app = app.clone();
-                tauri::async_runtime::spawn(async move {
-                    let r = if panel { windows::toggle_panel(app).await } else { windows::stickers_mode(app, !windows::stickers_editing()).await };
-                    if let Err(e) = r {
-                        log(e);
-                    }
-                });
-            }
-        })
-        .map_err(|e| {
-            log(format!("shortcut {keys}: {e}"));
-            format!("{keys} can't be used. Another app may already have it.")
-        })?;
+    let keys = s.panel_shortcut.as_str();
+    if keys.is_empty() {
+        return Ok(());
     }
-    Ok(())
+    g.on_shortcut(keys, |app, _, ev| {
+        if ev.state() == ShortcutState::Pressed {
+            let app = app.clone();
+            tauri::async_runtime::spawn(async move {
+                if let Err(e) = windows::toggle_panel(app).await {
+                    log(e);
+                }
+            });
+        }
+    })
+    .map_err(|e| {
+        log(format!("shortcut {keys}: {e}"));
+        format!("{keys} can't be used. Another app may already have it.")
+    })
 }
 
 fn tray(app: &tauri::App) -> tauri::Result<()> {
     let item = |id: &str, text: &str| MenuItem::with_id(app, id, text, true, None::<&str>);
     let menu = Menu::with_items(
         app,
-        &[&item("open", "Open DropArc")?, &item("panel", "Quick panel")?, &item("shelf", "Floating files")?, &item("stickers", "Edit stickers")?, &PredefinedMenuItem::separator(app)?, &item("quit", "Quit")?],
+        &[&item("open", "Open DropArc")?, &item("panel", "Quick panel")?, &item("shelf", "Floating files")?, &PredefinedMenuItem::separator(app)?, &item("quit", "Quit")?],
     )?;
     let mut t = TrayIconBuilder::new()
         .tooltip("DropArc")
@@ -468,7 +465,6 @@ fn tray(app: &tauri::App) -> tauri::Result<()> {
                     "open" => Ok(windows::show_main(&app)),
                     "panel" => windows::toggle_panel(app).await,
                     "shelf" => windows::show_float(app).await,
-                    "stickers" => windows::stickers_mode(app, true).await,
                     _ => Ok(app.exit(0)),
                 };
                 if let Err(e) = r {
@@ -514,7 +510,6 @@ pub fn run() {
             }
             start_wheel(h.clone());
             tauri::async_runtime::spawn(async move {
-                let _ = windows::stickers_mode(h.clone(), false).await;
                 // Made ahead of time, so the first tool opens at once too.
                 tokio_sleep(1500).await;
                 let _ = windows::tool_window(&h);
@@ -542,7 +537,7 @@ pub fn run() {
             get_settings, save_settings, get_history, clear_history, open_practice, is_packaged, open_link, open_main, panel_hold, read_log,
             wheel_entered, wheel_busy, wheel_hide, wheel_note,
             windows::open_tool, windows::tool_job, windows::show_float, windows::float_add, windows::float_size, windows::float_get, windows::float_remove,
-            windows::toggle_panel, windows::stickers_get, windows::stickers_save, windows::stickers_mode, windows::stickers_editing,
+            windows::toggle_panel,
         ])
         .build(tauri::generate_context!())
         .expect("DropArc could not start")

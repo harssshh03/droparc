@@ -1,6 +1,6 @@
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import {
-  AppWindow, Camera, ClipboardList, Coffee, FolderOpen, Lock, Moon, Paperclip, Pause, Pipette, Search, SkipBack, SkipForward, Smile, Sticker, Target, Trash2, Video, VolumeX,
+  AppWindow, Camera, ClipboardList, Coffee, FolderOpen, Lock, Monitor, Moon, Paperclip, Pause, Pipette, Search, SkipBack, SkipForward, Smile, Target, Trash2, Video, VolumeX,
   type LucideIcon,
 } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
@@ -43,7 +43,7 @@ export default function Panel() {
     { key: "2", id: "screenshot", label: "Screenshot", icon: Camera },
     { key: "3", id: "record", label: "Record screen", icon: Video },
     { key: "4", id: "color", label: "Pick a colour", icon: Pipette },
-    { key: "5", id: "stickers", label: "Stickers", icon: Sticker },
+    { key: "5", id: "desktop", label: "Show desktop", icon: Monitor },
     { key: "6", id: "float", label: "Floating files", icon: Paperclip },
     { key: "7", id: "play", label: "Play or pause", icon: Pause },
     { key: "8", id: "emoji", label: "Emoji", icon: Smile },
@@ -76,9 +76,6 @@ export default function Panel() {
           setColor(c);
           return setNote(`${c.toUpperCase()} copied`);
         }
-        case "stickers":
-          await hide();
-          return await invoke("stickers_mode", { edit: true });
         case "float":
           if (!(await invoke<string[]>("float_get")).length) return setNote("Nothing is floating. Drop a file on Float in the file wheel.");
           await hide();

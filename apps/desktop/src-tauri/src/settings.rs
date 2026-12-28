@@ -15,7 +15,6 @@ pub struct Settings {
     pub files_key: String,
     /// Opens the quick panel from anywhere
     pub panel_shortcut: String,
-    pub sticker_shortcut: String,
     pub output_folder: Option<String>,
     pub quality: u8,
     pub pdf_dpi: u32,
@@ -32,7 +31,6 @@ impl Default for Settings {
             tools_key: "ctrl".into(),
             files_key: "alt".into(),
             panel_shortcut: "Ctrl+Shift+Space".into(),
-            sticker_shortcut: "Ctrl+Shift+S".into(),
             output_folder: None,
             quality: 88,
             pdf_dpi: 144,

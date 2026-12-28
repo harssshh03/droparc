@@ -5,16 +5,14 @@ import { useEffect, useState } from "react";
 import { fileAction, pickFiles } from "../lib/actions";
 import { Demo } from "../lib/Demo";
 import { inspect, invoke, openTool, toast, useFileDrop, type HistoryItem, type Info, type Op, type Settings } from "../lib/ipc";
-import { StickerTray } from "../lib/StickerTray";
 import { FILE_ACTIONS, instantOp, toolsFor } from "../lib/tools";
 import { Keys, Logo, TitleBar } from "../lib/ui";
 import { Thumb } from "../lib/Thumb";
-import { baseName, errText, fmtSize, keyName, keysOf, uid, useSettings } from "../lib/util";
+import { baseName, errText, fmtSize, keyName, useSettings } from "../lib/util";
 import SettingsPage from "./Settings";
 
 const TABS = [
   ["home", "Home"],
-  ["stickers", "Stickers"],
   ["history", "History"],
   ["settings", "Settings"],
 ] as const;
@@ -54,7 +52,6 @@ export default function Main() {
       />
       <main className="flex min-h-0 flex-1 flex-col overflow-y-auto px-5 pb-5">
         {tab === "home" && (paths.length ? <Files paths={paths} onClose={() => setPaths([])} /> : <Home settings={settings} first={first} onStart={start} onFiles={load} />)}
-        {tab === "stickers" && <StickersPage shortcut={settings.sticker_shortcut} />}
         {tab === "history" && <History />}
         {tab === "settings" && <SettingsPage settings={settings} save={save} />}
       </main>
@@ -186,35 +183,6 @@ function Files({ paths, onClose }: { paths: string[]; onClose: () => void }) {
         </>
       )}
     </div>
-  );
-}
-
-function StickersPage({ shortcut }: { shortcut: string }) {
-  const [color, setColor] = useState<string | null>(null);
-  const [error, setError] = useState("");
-  const add = async (art: string) => {
-    try {
-      const list = await invoke<object[]>("stickers_get");
-      await invoke("stickers_save", { list: [...list, { id: uid(), art, color, x: 0.5, y: 0.35, size: 160, angle: Math.round(Math.random() * 16 - 8) }] });
-      await invoke("stickers_mode", { edit: true });
-    } catch (e) {
-      setError(errText(e));
-    }
-  };
-  return (
-    <>
-      <p className="mb-4 text-center text-mute">Click one to stick it on your screen.</p>
-      <StickerTray color={color} onColor={setColor} onPick={add} columns={5} />
-      {error && <p className="mt-3 text-bad">{error}</p>}
-      <div className="mt-auto flex items-center justify-between pt-5">
-        <button className="btn" onClick={() => invoke("stickers_mode", { edit: true })}>
-          Edit my screen {shortcut && <Keys keys={keysOf(shortcut)} />}
-        </button>
-        <button className="btn" onClick={() => pickFiles("image").then((p) => void (p[0] && openTool("draw", p)))}>
-          On a picture
-        </button>
-      </div>
-    </>
   );
 }
 

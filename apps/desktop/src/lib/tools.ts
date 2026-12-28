@@ -32,7 +32,7 @@ const pdf: Kind[] = ["pdf"];
 export const TOOLS: Tool[] = [
   { id: "compress", label: "Compress", hint: "Make it smaller, or fit an exact size", icon: Shrink, kinds: ["image", "video", "audio", "pdf"], wheel: true },
   { id: "crop", label: "Crop", hint: "Keep only the part you need", icon: Crop, kinds: ["image", "video", "pdf"], wheel: true },
-  { id: "draw", label: "Annotate and stickers", short: "Annotate", hint: "Pen, arrows, text and stickers", icon: PenLine, kinds: img, wheel: true },
+  { id: "draw", label: "Annotate", hint: "Pen, arrows, shapes and text", icon: PenLine, kinds: img, wheel: true },
   { id: "cutout", label: "Remove background", short: "Cut out", hint: "Clears a plain background", icon: Eraser, kinds: img, wheel: true },
   { id: "background", label: "Add a background", short: "Background", hint: "Colour, picture, soft shadow", icon: Layers2, kinds: img, wheel: true },
   { id: "adjust", label: "Resize and adjust", short: "Resize", hint: "Size, rotation, light and colour", icon: Scaling, kinds: img, wheel: true },

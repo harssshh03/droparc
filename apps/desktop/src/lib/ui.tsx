@@ -3,7 +3,7 @@ import type { CSSProperties, ReactNode } from "react";
 import type { Done } from "./ipc";
 import { baseName, fmtSize } from "./util";
 
-/** The mark: a file dropping into an arc. */
+/** The mark: the wheel, with a file as its fourth slice. */
 export const Logo = ({ size = 28 }: { size?: number }) => <img src="/logo.svg" alt="" width={size} height={size} />;
 
 export const Keys = ({ keys }: { keys: string[] }) => (

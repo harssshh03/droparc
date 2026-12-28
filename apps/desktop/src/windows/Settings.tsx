@@ -28,9 +28,6 @@ export default function SettingsPage({ settings: s, save }: { settings: Settings
         <Row label="Quick panel">
           <ShortcutInput label="Quick panel shortcut" value={s.panel_shortcut} onChange={(panel_shortcut) => set({ panel_shortcut })} />
         </Row>
-        <Row label="Screen stickers">
-          <ShortcutInput label="Screen stickers shortcut" value={s.sticker_shortcut} onChange={(sticker_shortcut) => set({ sticker_shortcut })} />
-        </Row>
       </Group>
       <Group title="Files">
         <Row label="Save to" hint={s.output_folder ?? "Next to the original file"}>

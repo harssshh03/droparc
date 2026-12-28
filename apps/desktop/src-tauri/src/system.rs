@@ -68,6 +68,7 @@ pub fn run(id: &str) -> Result<(), String> {
         "record" => press(&[VK_LWIN, VK_SHIFT, b'R' as u16]),
         "focus" => press(&[VK_LWIN, VK_HOME]),
         "taskview" => press(&[VK_LWIN, VK_TAB]),
+        "desktop" => press(&[VK_LWIN, b'D' as u16]),
         "emoji" => press(&[VK_LWIN, VK_OEM_PERIOD]),
         "mute" => press(&[VK_VOLUME_MUTE]),
         "play" => press(&[VK_MEDIA_PLAY_PAUSE]),
