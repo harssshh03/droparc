@@ -2,11 +2,11 @@
 
 @theme inline {
   --font-sans: var(--font-geist-sans), "Segoe UI", system-ui, sans-serif;
-  --color-bg: #f7fafa;
-  --color-ink: #15201f;
-  --color-mute: #596664;
-  --color-line: rgb(12 40 40 / 0.12);
-  --color-acc: #0b7d77;
+  --color-bg: #fff;
+  --color-ink: #18181b;
+  --color-mute: #5f5f67;
+  --color-line: rgb(24 24 27 / 0.12);
+  --color-acc: #18181b;
 }
 
 /* The same light look as the app */
@@ -16,8 +16,8 @@
     scroll-behavior: smooth;
   }
   body {
-    background: linear-gradient(#eef8f6, #f7fafa 700px);
-    color: #15201f;
+    background: #fff;
+    color: #18181b;
     -webkit-font-smoothing: antialiased;
   }
   button {
@@ -50,17 +50,14 @@
     background: var(--color-acc);
     color: #fff;
     font-weight: 600;
-    box-shadow: 0 14px 28px -12px rgb(11 125 119 / 0.7);
+    box-shadow: 0 14px 28px -12px rgb(24 24 27 / 0.5);
     transition: background-color 0.15s;
   }
   .get:hover {
-    background: #086762;
+    background: #38383d;
   }
-  /* The wallpaper from the intro */
   .scene {
-    background:
-      radial-gradient(60% 90% at 100% 0%, #ffe09a, transparent 72%), radial-gradient(60% 80% at 80% 110%, #ffcbb0, transparent 72%), radial-gradient(70% 100% at 0% 100%, #8ed8d2, transparent 74%),
-      linear-gradient(120deg, #b9eede, #dff3e6);
+    background: #e9e9ed;
   }
   .key {
     display: inline-grid;
@@ -90,7 +87,7 @@
   }
   .row[aria-pressed="true"] {
     background: rgb(255 255 255 / 0.88);
-    box-shadow: 0 2px 8px rgb(4 60 64 / 0.12);
+    box-shadow: 0 2px 8px rgb(24 24 27 / 0.12);
   }
   .row:disabled {
     cursor: default;
@@ -126,8 +123,8 @@
   background: rgb(255 255 255 / 0.4);
   box-shadow:
     inset 0 0 0 1px rgb(255 255 255 / 0.75),
-    0 14px 30px -10px rgb(4 60 64 / 0.35),
-    0 1px 3px rgb(4 60 64 / 0.16);
+    0 14px 30px -10px rgb(24 24 27 / 0.35),
+    0 1px 3px rgb(24 24 27 / 0.16);
 }
 .slice {
   cursor: pointer;
@@ -149,7 +146,7 @@
   fill: var(--color-acc);
 }
 .slice:focus-visible .shape {
-  stroke: #15201f;
+  stroke: #18181b;
   stroke-width: 2;
 }
 

@@ -109,7 +109,7 @@ export default function Home() {
         </section>
 
         <section id="download" className="scene mb-16 flex scroll-mt-20 flex-col items-center rounded-[28px] px-6 py-16 text-center">
-          <img src="/logo.svg" alt="" width={96} height={96} className="drop-shadow-[0_14px_20px_rgb(4_60_64/0.3)]" />
+          <img src="/logo.svg" alt="" width={96} height={96} className="drop-shadow-[0_14px_20px_rgb(24_24_27/0.3)]" />
           <h2 className="mt-6 mb-7">Try it on your next file</h2>
           <Get>Get it for Windows</Get>
           {env.NEXT_PUBLIC_VERSION && <p className="mt-4 text-sm text-mute">Version {env.NEXT_PUBLIC_VERSION}</p>}

@@ -73,7 +73,7 @@ function Home({ settings, first, onStart, onFiles }: { settings: Settings; first
       <h1 className="mt-3 mb-3 text-center">Drag a file. Tap a key. Drop.</h1>
       <div className="space-y-1">
         {rows.map(([key, name, what], i) => (
-          <button key={name} aria-pressed={wheel === i} onClick={() => setWheel(i)} className={`flex h-11 w-full items-center rounded-xl px-3 text-left ${wheel === i ? "bg-white/90 shadow-[0_1px_3px_rgb(8_30_32/0.12)]" : "hover:bg-soft"}`}>
+          <button key={name} aria-pressed={wheel === i} onClick={() => setWheel(i)} className={`flex h-11 w-full items-center rounded-xl px-3 text-left ${wheel === i ? "bg-white/90 shadow-[0_1px_3px_rgb(24_24_27/0.12)]" : "hover:bg-soft"}`}>
             <span className="w-16">
               <Keys keys={[keyName(key)]} />
             </span>

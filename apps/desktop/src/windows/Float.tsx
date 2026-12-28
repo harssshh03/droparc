@@ -70,7 +70,7 @@ export default function Float() {
     <div className="relative size-full" onMouseEnter={() => setNear(true)} onMouseLeave={() => !dragging.current && setNear(false)}>
       <div className="relative h-[118px] w-[112px] cursor-grab" title={files.length === 1 ? baseName(files[0]) : `${files.length} files. Drag them where you need them`} onPointerDown={(e) => e.button === 0 && !(e.target as Element).closest("[data-tauri-drag-region]") && startOnMove(e, () => void drag(files))}>
         {top.map((p, i) => (
-          <span key={p} className={`pop absolute top-[22px] left-[16px] rounded-xl bg-white p-1 shadow-[0_4px_12px_rgb(8_30_32/0.28)] ${over ? "ring-2 ring-acc" : ""}`} style={{ rotate: `${(i - top.length + 1) * -7}deg` }}>
+          <span key={p} className={`pop absolute top-[22px] left-[16px] rounded-xl bg-white p-1 shadow-[0_4px_12px_rgb(24_24_27/0.28)] ${over ? "ring-2 ring-acc" : ""}`} style={{ rotate: `${(i - top.length + 1) * -7}deg` }}>
             <Thumb path={p} className="size-[72px]" />
           </span>
         ))}
@@ -80,7 +80,7 @@ export default function Float() {
       </div>
       {(near || list) && (
         <div className="pop absolute top-[120px] left-0 flex w-full justify-center">
-          <div className="flex h-8 items-center rounded-full border border-line bg-white/95 pr-1 pl-3 shadow-[0_2px_8px_rgb(8_30_32/0.18)]">
+          <div className="flex h-8 items-center rounded-full border border-line bg-white/95 pr-1 pl-3 shadow-[0_2px_8px_rgb(24_24_27/0.18)]">
             <button className="text-[12.5px] font-semibold whitespace-nowrap" aria-expanded={list} onClick={() => setList(!list)}>
               {files.length === 1 ? "1 item" : `${files.length} items`}
             </button>

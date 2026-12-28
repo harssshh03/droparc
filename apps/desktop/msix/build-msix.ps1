@@ -45,6 +45,16 @@ $xml = Get-Content (Join-Path $here "AppxManifest.xml.template") -Raw
 $xml = $xml.Replace("{{NAME}}", (& $esc $id.name)).Replace("{{PUBLISHER}}", (& $esc $id.publisher)).Replace("{{PUBLISHER_DISPLAY}}", (& $esc $id.publisherDisplayName)).Replace("{{VERSION}}", $version)
 [System.IO.File]::WriteAllText((Join-Path $stage "AppxManifest.xml"), $xml, (New-Object System.Text.UTF8Encoding $false))
 
+# Lists the icon sizes in Assets, so Windows picks the sharp one for each screen
+$makepri = Join-Path $makeappx.DirectoryName "makepri.exe"
+$pri = Join-Path $here "staging-pri.xml"
+& $makepri createconfig /cf $pri /dq en-US /o | Out-Null
+# One package holds every size. The default would split them into side files that are never read.
+(Get-Content $pri -Raw) -replace '(?s)<packaging>.*?</packaging>', '' | Set-Content $pri -Encoding UTF8
+& $makepri new /pr $stage /cf $pri /of (Join-Path $stage "resources.pri") /mn (Join-Path $stage "AppxManifest.xml") /o | Out-Null
+if ($LASTEXITCODE -ne 0) { throw "makepri failed" }
+Remove-Item $pri
+
 $out = Join-Path $here ("DropArc_{0}_x64.msix" -f $version)
 if (Test-Path $out) { Remove-Item $out }
 & $makeappx.FullName pack /d $stage /p $out /o
