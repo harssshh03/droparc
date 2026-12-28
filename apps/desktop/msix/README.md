@@ -12,7 +12,7 @@ DropArc is an update of the product that is already in the Store as "Fluxo File 
 4. On **Store listing**, choose DropArc as the product name. The text and pictures to use are in `store/listing.md`.
 5. Submit. When it is live, the old name can be removed under **Manage app names**.
 
-Every later update needs a higher `version` in `src-tauri/tauri.conf.json` (and Cargo.toml / package.json).
+The Store refuses versions that start with 0. Every later update needs a higher `version` in `src-tauri/tauri.conf.json` (and Cargo.toml / package.json).
 
 The publisher shows as "Fluxo" because that is the name of the developer account. If it changes there, change `publisherDisplayName` too: they must match.
 

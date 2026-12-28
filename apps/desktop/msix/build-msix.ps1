@@ -14,8 +14,8 @@ foreach ($k in "name", "publisher", "publisherDisplayName") {
 }
 
 $conf = Get-Content (Join-Path $desktop "src-tauri\tauri.conf.json") -Raw | ConvertFrom-Json
-$version = "$($conf.version).0"   # the Store needs four numbers and the last one must be 0
-if ($version -notmatch '^\d+\.\d+\.\d+\.0$') { throw "Version '$($conf.version)' in tauri.conf.json must look like 0.1.0" }
+$version = "$($conf.version).0"   # the Store needs four numbers: the first can't be 0 and the last must be 0
+if ($version -notmatch '^[1-9]\d*\.\d+\.\d+\.0$') { throw "Version '$($conf.version)' in tauri.conf.json must look like 1.0.0" }
 
 if (-not $SkipBuild) {
     Push-Location $desktop
