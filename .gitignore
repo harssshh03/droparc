@@ -10,3 +10,6 @@ gen
 # MSIX build output
 apps/desktop/msix/staging/
 apps/desktop/msix/*.msix
+
+# Screen recordings used as design reference
+droparc-ref/

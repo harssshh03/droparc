@@ -23,7 +23,7 @@ export const ACTIONS: [string, LucideIcon, string][] = [
   [
     "Float",
     Pin,
-    "Keep files on an always-on-top shelf and drag them into another app.",
+    "Keep files on top of everything and drag them where you need them.",
   ],
   ["Copy", Copy, "Copy files to the clipboard, ready to paste in Explorer."],
   [

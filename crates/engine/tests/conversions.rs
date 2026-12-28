@@ -274,8 +274,7 @@ fn imgtools_crop_bg_compress_redact_metadata_edit() {
     let bg = imgtools::add_bg_image(
         &src,
         &imgtools::BgOptions {
-            color_a: [37, 99, 235],
-            color_b: [29, 78, 216],
+            colors: [[37, 99, 235], [29, 78, 216], [37, 99, 235], [29, 78, 216]],
             bg_image: None,
             padding: 20,
             radius: 8,

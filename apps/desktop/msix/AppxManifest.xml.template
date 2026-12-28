@@ -23,7 +23,7 @@
   </Resources>
 
   <Applications>
-    <Application Id="Fluxo" Executable="fluxo-desktop.exe" EntryPoint="Windows.FullTrustApplication">
+    <Application Id="Fluxo" Executable="droparc-desktop.exe" EntryPoint="Windows.FullTrustApplication">
       <uap:VisualElements
         DisplayName="Fluxo"
         Description="Convert files from File Explorer: drag a file, tap Shift, drop it on a format."
@@ -33,7 +33,7 @@
         <uap:DefaultTile Wide310x150Logo="Assets\Wide310x150Logo.png" />
       </uap:VisualElements>
       <Extensions>
-        <desktop:Extension Category="windows.startupTask" Executable="fluxo-desktop.exe" EntryPoint="Windows.FullTrustApplication">
+        <desktop:Extension Category="windows.startupTask" Executable="droparc-desktop.exe" EntryPoint="Windows.FullTrustApplication">
           <desktop:StartupTask TaskId="FluxoStartup" Enabled="true" DisplayName="Fluxo" />
         </desktop:Extension>
       </Extensions>

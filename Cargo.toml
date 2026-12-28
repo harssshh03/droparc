@@ -1,3 +1,22 @@
 [workspace]
 resolver = "2"
 members = ["crates/engine", "apps/desktop/src-tauri"]
+exclude = ["vendor"]
+
+# wry 0.58.2 with one fix, marked "DropArc" in src/webview2/drag_drop.rs: a dropped file is
+# reported as copied, never as moved. Remove this once wry does it itself.
+[patch.crates-io]
+wry = { path = "vendor/wry" }
+
+# Picture and PDF code is painfully slow without some optimisation, also in dev builds.
+[profile.dev]
+debug = "line-tables-only"
+
+[profile.dev.package."*"]
+opt-level = 1
+debug = false
+
+[profile.release]
+lto = "thin"
+codegen-units = 4
+strip = true

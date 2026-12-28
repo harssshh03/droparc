@@ -1,170 +1,300 @@
+@import "tailwindcss";
+
 @font-face {
   font-family: "Geist";
   src: url("/fonts/Geist-Variable.woff2") format("woff2");
   font-weight: 100 900;
-  font-style: normal;
   font-display: swap;
 }
-@import "tailwindcss";
 
 @theme inline {
-  --font-sans: "Geist", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --font-sans: "Geist", "Segoe UI", system-ui, sans-serif;
+  --color-bg: var(--bg);
+  --color-card: var(--card);
+  --color-soft: var(--soft);
+  --color-line: var(--line);
+  --color-ink: var(--ink);
+  --color-mute: var(--mute);
+  --color-acc: var(--acc);
+  --color-acc-soft: var(--acc-soft);
+  --color-bad: var(--bad);
+  --color-good: var(--good);
 }
 
+/* One light look everywhere. Surfaces are see-through, so the frosted window shows behind them. */
 :root {
   color-scheme: light;
-  --bg: #f6f6f5;
-  --card: #ffffff;
-  --surface-2: #f2f2f0;
-  --line: #e4e4e2;
-  --line-strong: #d1d1ce;
-  --ink: #171717;
-  --mute: #6b6b68;
-  --acc: #f4573f;
-  --acc-hover: #df4730;
-  --acc-soft: #fef1ee;
-  --plum: #2a1438;
-  --danger: #dc2626;
-  --seg: #ffffff;
-  --seg-border: #e4e4e2;
-  --disc: #efefec;
-  --shadow: 0 14px 34px -14px rgba(0, 0, 0, 0.22), 0 2px 8px -2px rgba(0, 0, 0, 0.08);
-  --shadow-soft: 0 1px 3px rgba(0, 0, 0, 0.06), 0 1px 2px rgba(0, 0, 0, 0.04);
+  --bg: rgb(247 250 250 / 0.84);
+  --card: rgb(255 255 255 / 0.86);
+  --soft: rgb(12 40 40 / 0.06);
+  --line: rgb(12 40 40 / 0.1);
+  --ink: #15201f;
+  --mute: #596664;
+  --acc: #0b7d77;
+  --acc-ink: #ffffff;
+  --acc-soft: #dcf2ee;
+  --bad: #c02626;
+  --good: #1a7a48;
+  --float: 0 14px 34px -12px rgb(8 30 32 / 0.34), 0 1px 5px rgb(8 30 32 / 0.12);
 }
 
-html, body, button, input, select, textarea {
-  font-family: "Geist", system-ui, -apple-system, "Segoe UI", sans-serif;
+@layer base {
+  html,
+  body,
+  #root {
+    height: 100%;
+  }
+  body {
+    background: var(--bg);
+    color: var(--ink);
+    font: 400 14px/1.45 var(--font-sans);
+    user-select: none;
+    overflow: hidden;
+  }
+  html.clear,
+  html.clear body {
+    background: transparent;
+  }
+  button,
+  select {
+    cursor: pointer;
+  }
+  button:disabled {
+    cursor: default;
+    opacity: 0.45;
+  }
+  :focus-visible {
+    outline: 2px solid var(--acc);
+    outline-offset: 2px;
+  }
+  img {
+    -webkit-user-drag: none;
+  }
+  h1 {
+    font-size: 20px;
+    font-weight: 600;
+    letter-spacing: -0.02em;
+  }
+  h2 {
+    font-size: 15px;
+    font-weight: 600;
+  }
+  ::-webkit-scrollbar {
+    width: 10px;
+    height: 10px;
+  }
+  ::-webkit-scrollbar-thumb {
+    background: var(--line);
+    border: 3px solid transparent;
+    background-clip: padding-box;
+    border-radius: 9px;
+  }
+  input[type="checkbox"] {
+    accent-color: var(--acc);
+  }
+  /* --v is how far along the slider is */
+  input[type="range"] {
+    appearance: none;
+    display: block;
+    width: 100%;
+    height: 20px;
+    cursor: pointer;
+    background: linear-gradient(to right, var(--acc) var(--v, 0%), rgb(12 40 40 / 0.13) var(--v, 0%)) center / 100% 4px no-repeat;
+    border-radius: 4px;
+  }
+  input[type="range"]::-webkit-slider-thumb {
+    appearance: none;
+    width: 18px;
+    height: 18px;
+    border-radius: 50%;
+    background: #fff;
+    box-shadow:
+      0 0 0 1px rgb(12 40 40 / 0.12),
+      0 1px 4px rgb(12 40 40 / 0.28);
+  }
 }
 
-html { scroll-behavior: smooth; }
-
-body {
-  background: var(--bg);
-  color: var(--ink);
-  user-select: none;
-  overflow-x: hidden;
-  -webkit-font-smoothing: antialiased;
+@layer components {
+  .btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 7px;
+    height: 36px;
+    padding: 0 14px;
+    border-radius: 10px;
+    font-size: 13.5px;
+    font-weight: 500;
+    white-space: nowrap;
+    background: var(--card);
+    border: 1px solid var(--line);
+    transition: background-color 0.12s;
+  }
+  .btn:hover:not(:disabled) {
+    background: var(--soft);
+  }
+  .btn.main {
+    background: var(--acc);
+    border-color: transparent;
+    color: var(--acc-ink);
+  }
+  .btn.main:hover:not(:disabled) {
+    background: color-mix(in srgb, var(--acc) 86%, black);
+  }
+  .btn.plain {
+    background: transparent;
+    border-color: transparent;
+  }
+  .btn.plain:hover:not(:disabled) {
+    background: var(--soft);
+  }
+  .btn.sm {
+    height: 30px;
+    padding: 0 10px;
+    font-size: 13px;
+  }
+  .btn.icon {
+    width: 32px;
+    height: 32px;
+    padding: 0;
+  }
+  .btn[aria-pressed="true"],
+  .btn[aria-current] {
+    background: var(--acc-soft);
+    color: var(--acc);
+    border-color: transparent;
+  }
+  .field {
+    height: 36px;
+    width: 100%;
+    padding: 0 11px;
+    border-radius: 9px;
+    border: 1px solid var(--line);
+    background: var(--card);
+    font-size: 13.5px;
+    user-select: text;
+  }
+  .card {
+    background: var(--card);
+    border: 1px solid var(--line);
+    border-radius: 14px;
+  }
+  .float {
+    background: var(--card);
+    border: 1px solid var(--line);
+    background: rgb(255 255 255 / 0.95);
+    border-radius: 16px;
+    box-shadow: var(--float);
+  }
+  .key {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 24px;
+    height: 24px;
+    padding: 0 7px;
+    border-radius: 6px;
+    font-size: 12px;
+    font-weight: 600;
+    background: var(--card);
+    border: 1px solid var(--line);
+    border-bottom-width: 2px;
+  }
+  /* Shows see-through areas of a picture */
+  .checks {
+    background: repeating-conic-gradient(#ececef 0 25%, #ffffff 0 50%) 0 0 / 18px 18px;
+  }
 }
 
-.card {
-  background: var(--card);
-  border: 1px solid var(--line);
-  border-radius: 16px;
-  box-shadow: var(--shadow-soft);
-}
-
-.btn {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 6px;
-  border-radius: 10px;
-  padding: 8px 14px;
-  font-size: 13px;
-  font-weight: 500;
-  transition: background-color 140ms ease, border-color 140ms ease, transform 140ms ease;
-  cursor: pointer;
-}
-
-.btn-primary {
-  background: var(--acc);
-  color: #fff;
-  border: 1px solid transparent;
-}
-.btn-primary:hover { background: var(--acc-hover); }
-.btn-primary:active { transform: scale(0.98); }
-.btn-primary:disabled { opacity: 0.5; cursor: not-allowed; }
-
-.btn-secondary {
-  background: var(--card);
-  color: var(--ink);
-  border: 1px solid var(--line-strong);
-}
-.btn-secondary:hover { background: var(--surface-2); }
-
-.mute { color: var(--mute); }
-
-.keycap {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  padding: 2px 8px;
-  border-radius: 6px;
-  font-size: 11px;
-  font-weight: 600;
-  background: var(--surface-2);
-  color: var(--ink);
-  border: 1px solid var(--line-strong);
-  box-shadow: 0 1px 0 var(--line-strong);
-}
-
-/* Clean tactile neutral radial wheel (zero muddy bleed-through, zero AI gradients) */
+/* The wheel */
 .disc {
-  fill: var(--disc);
-  stroke: var(--line-strong);
-  stroke-width: 1.5;
+  position: relative;
+  width: 100%;
+  aspect-ratio: 1;
 }
-.segb {
-  fill: var(--seg-border);
-  stroke: var(--seg-border);
-  stroke-width: 24;
-  stroke-linejoin: round;
-  cursor: pointer;
+.disc .glass {
+  position: absolute;
+  inset: 4.4%;
+  border-radius: 50%;
+  overflow: hidden;
+  background: linear-gradient(145deg, #d3f1ea, #e3eef0 45%, #fbeecb);
+  box-shadow:
+    0 6px 14px -4px rgb(8 30 32 / 0.3),
+    0 1px 3px rgb(8 30 32 / 0.18);
 }
-.seg {
-  fill: var(--seg);
-  stroke: var(--seg);
-  stroke-width: 21;
-  stroke-linejoin: round;
-  cursor: pointer;
-  transform-origin: 200px 200px;
-  transition: fill 140ms ease, stroke 140ms ease, transform 150ms cubic-bezier(0.22, 1, 0.36, 1);
+.disc canvas {
+  position: absolute;
+  inset: -8%;
+  width: 116%;
+  height: 116%;
+  filter: blur(15px) saturate(1.45);
 }
-.seg.on {
+.disc .glass::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  background: rgb(255 255 255 / 0.5);
+  box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.75);
+}
+.slice .shape {
+  fill: rgb(255 255 255 / 0.66);
+  transition: fill 0.1s;
+}
+.slice {
+  color: var(--ink);
+  transform-origin: 50% 50%;
+  transition:
+    transform 0.14s cubic-bezier(0.2, 0.9, 0.3, 1.2),
+    color 0.1s;
+}
+.slice.on {
+  color: #fff;
+  transform: scale(1.025);
+}
+.slice.on .shape {
   fill: var(--acc);
-  stroke: var(--acc);
-}
-.t {
-  fill: var(--ink);
-  font-size: 16px;
-  font-weight: 600;
-  pointer-events: none;
-  letter-spacing: -0.015em;
-}
-.t.sm {
-  font-size: 12px;
-  font-weight: 600;
-}
-.t.on {
-  fill: #fff;
-}
-.pill {
-  fill: #ffffff;
-  stroke: var(--line-strong);
-  stroke-width: 1.5;
-}
-.overlay-wrap {
-  filter: drop-shadow(0 10px 22px rgba(0, 0, 0, 0.22));
 }
 
-::selection {
-  background: #fee4df;
-  color: #171717;
+@keyframes pop {
+  from {
+    opacity: 0;
+    transform: scale(0.94);
+  }
 }
-
-button, a, input, select, textarea {
-  outline: none;
+.pop {
+  animation: pop 0.14s cubic-bezier(0.2, 0.9, 0.3, 1);
 }
-
-:focus-visible {
-  outline: 2px solid rgba(244, 87, 63, 0.55);
-  outline-offset: 2px;
+@keyframes bloom {
+  from {
+    opacity: 0;
+    transform: scale(0.82);
+  }
+}
+.bloom {
+  animation: bloom 0.17s cubic-bezier(0.2, 0.9, 0.3, 1.15);
+}
+@keyframes rise {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+}
+.rise {
+  animation: rise 0.18s cubic-bezier(0.2, 0.9, 0.3, 1);
+}
+@keyframes slide {
+  from {
+    transform: translateX(-100%);
+  }
+  to {
+    transform: translateX(350%);
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {
   * {
-    transition: none !important;
     animation: none !important;
-    scroll-behavior: auto !important;
+    transition: none !important;
   }
 }

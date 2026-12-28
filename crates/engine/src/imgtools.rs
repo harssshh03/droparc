@@ -1,5 +1,4 @@
-//! Pure-Rust local Image Tools (zero shell, zero network, permissive deps only).
-//! Every tool writes a brand-new file beside the original via `reserve_output` and never overwrites.
+//! Image tools. Every tool saves a new file and leaves the original alone.
 use std::io::Cursor;
 use std::path::{Path, PathBuf};
 
@@ -7,17 +6,12 @@ use image::codecs::jpeg::JpegEncoder;
 use image::imageops::{self, FilterType};
 use image::{DynamicImage, GenericImageView, ImageFormat, Rgba, RgbaImage};
 
-use crate::reserve_output;
+use crate::{flatten, load_image, save_new};
 use crate::util::Res;
 
 fn save_with_suffix(input: &Path, suffix: &str, ext: &str, bytes: &[u8]) -> Res<PathBuf> {
     let stem = input.file_stem().and_then(|s| s.to_str()).unwrap_or("image");
-    let out = reserve_output(input, stem, suffix, ext)?;
-    std::fs::write(&out, bytes).map_err(|e| {
-        let _ = std::fs::remove_file(&out);
-        format!("Could not write output: {e}")
-    })?;
-    Ok(out)
+    save_new(input, stem, suffix, ext, bytes)
 }
 
 fn format_for_ext(ext: &str) -> (ImageFormat, &'static str) {
@@ -31,11 +25,11 @@ fn format_for_ext(ext: &str) -> (ImageFormat, &'static str) {
     }
 }
 
-fn encode_img(img: &DynamicImage, fmt: ImageFormat, quality: u8) -> Res<Vec<u8>> {
+pub fn encode(img: &DynamicImage, fmt: ImageFormat, quality: u8) -> Res<Vec<u8>> {
     let mut buf = Cursor::new(Vec::new());
     match fmt {
         ImageFormat::Jpeg => {
-            let rgb = img.to_rgb8();
+            let rgb = flatten(img);
             let mut enc = JpegEncoder::new_with_quality(&mut buf, quality.clamp(1, 100));
             enc.encode_image(&rgb).map_err(|e| format!("JPEG encode failed: {e}"))?;
         }
@@ -43,6 +37,12 @@ fn encode_img(img: &DynamicImage, fmt: ImageFormat, quality: u8) -> Res<Vec<u8>>
             DynamicImage::ImageRgba8(img.to_rgba8())
                 .write_to(&mut buf, ImageFormat::WebP)
                 .map_err(|e| format!("WebP encode failed: {e}"))?;
+        }
+        ImageFormat::Gif | ImageFormat::Ico => {
+            DynamicImage::ImageRgba8(img.to_rgba8()).write_to(&mut buf, fmt).map_err(|e| format!("Encode failed: {e}"))?;
+        }
+        ImageFormat::Bmp if img.color().has_alpha() => {
+            DynamicImage::ImageRgb8(flatten(img)).write_to(&mut buf, fmt).map_err(|e| format!("Encode failed: {e}"))?;
         }
         other => {
             img.write_to(&mut buf, other).map_err(|e| format!("Encode failed: {e}"))?;
@@ -54,7 +54,7 @@ fn encode_img(img: &DynamicImage, fmt: ImageFormat, quality: u8) -> Res<Vec<u8>>
 // ---- 1. Crop ----------------------------------------------------------------------------------------------
 
 pub fn crop_image(input: &Path, x: u32, y: u32, w: u32, h: u32) -> Res<PathBuf> {
-    let img = image::open(input).map_err(|e| format!("Could not open image: {e}"))?;
+    let img = load_image(input)?;
     let (iw, ih) = img.dimensions();
     if x >= iw || y >= ih || w == 0 || h == 0 {
         return Err("Crop rectangle is outside image bounds".into());
@@ -64,7 +64,7 @@ pub fn crop_image(input: &Path, x: u32, y: u32, w: u32, h: u32) -> Res<PathBuf> 
     let cropped = img.crop_imm(x, y, cw, ch);
     let ext = input.extension().and_then(|e| e.to_str()).unwrap_or("png");
     let (fmt, out_ext) = format_for_ext(ext);
-    let bytes = encode_img(&cropped, fmt, 92)?;
+    let bytes = encode(&cropped, fmt, 92)?;
     save_with_suffix(input, " Cropped", out_ext, &bytes)
 }
 
@@ -72,16 +72,14 @@ pub fn crop_image(input: &Path, x: u32, y: u32, w: u32, h: u32) -> Res<PathBuf> 
 
 #[derive(Clone, Debug)]
 pub struct BgOptions {
-    /// Start hex color `#RRGGBB`
-    pub color_a: [u8; 3],
-    /// End hex color `#RRGGBB` (same as `color_a` for solid background)
-    pub color_b: [u8; 3],
+    /// Colours of the corners: top left, top right, bottom left, bottom right
+    pub colors: [[u8; 3]; 4],
     /// Optional custom background image path
     pub bg_image: Option<PathBuf>,
     pub padding: u32,
     pub radius: u32,
     pub shadow: u32,
-    /// Optional aspect ratio string: "auto", "1:1", "16:9", "4:5"
+    /// Optional aspect ratio string: "auto", or width and height such as "16:9"
     pub ratio: String,
 }
 
@@ -114,18 +112,13 @@ fn inside_rounded_rect(x: f32, y: f32, w: f32, h: f32, r: f32) -> bool {
 }
 
 pub fn add_bg_image(input: &Path, opts: &BgOptions) -> Res<PathBuf> {
-    let fg = image::open(input).map_err(|e| format!("Could not open image: {e}"))?.to_rgba8();
+    let fg = load_image(input)?.to_rgba8();
     let (fw, fh) = fg.dimensions();
     let pad = opts.padding;
     let mut cw = fw.saturating_add(pad * 2).max(1);
     let mut ch = fh.saturating_add(pad * 2).max(1);
 
-    let target_ratio = match opts.ratio.as_str() {
-        "1:1" => Some(1.0f32),
-        "16:9" => Some(16.0 / 9.0),
-        "4:5" => Some(4.0 / 5.0),
-        _ => None,
-    };
+    let target_ratio = opts.ratio.split_once(':').and_then(|(a, b)| Some(a.parse::<f32>().ok()? / b.parse::<f32>().ok()?)).filter(|r| (0.1..=10.0).contains(r));
     if let Some(tr) = target_ratio {
         let cur = cw as f32 / ch as f32;
         if cur < tr {
@@ -136,19 +129,17 @@ pub fn add_bg_image(input: &Path, opts: &BgOptions) -> Res<PathBuf> {
     }
 
     let mut canvas = if let Some(ref bgp) = opts.bg_image {
-        let bg = image::open(bgp).map_err(|e| format!("Could not open background image: {e}"))?;
+        let bg = load_image(bgp)?;
         bg.resize_to_fill(cw, ch, FilterType::Lanczos3).to_rgba8()
     } else {
         let mut img = RgbaImage::new(cw, ch);
-        let denom = ((cw + ch).max(2) - 2) as f32;
+        // Eased, so each corner keeps its own colour and the middle melts together.
+        let ease = |t: f32| t * t * (3.0 - 2.0 * t);
+        let [a, b, c, d] = opts.colors;
         for (x, y, px) in img.enumerate_pixels_mut() {
-            let t = (x + y) as f32 / denom;
-            *px = Rgba([
-                lerp(opts.color_a[0], opts.color_b[0], t),
-                lerp(opts.color_a[1], opts.color_b[1], t),
-                lerp(opts.color_a[2], opts.color_b[2], t),
-                255,
-            ]);
+            let (u, v) = (ease(x as f32 / cw as f32), ease(y as f32 / ch as f32));
+            let mix = |i: usize| lerp(lerp(a[i], b[i], u), lerp(c[i], d[i], u), v);
+            *px = Rgba([mix(0), mix(1), mix(2), 255]);
         }
         img
     };
@@ -173,7 +164,7 @@ pub fn add_bg_image(input: &Path, opts: &BgOptions) -> Res<PathBuf> {
                 }
             }
         }
-        let blurred = imageops::blur(&shadow_mask, blur_r);
+        let blurred = imageops::fast_blur(&shadow_mask, blur_r);
         imageops::overlay(&mut canvas, &blurred, 0, 0);
     }
 
@@ -188,7 +179,7 @@ pub fn add_bg_image(input: &Path, opts: &BgOptions) -> Res<PathBuf> {
     }
     imageops::overlay(&mut canvas, &rounded_fg, ox as i64, oy as i64);
 
-    let bytes = encode_img(&DynamicImage::ImageRgba8(canvas), ImageFormat::Png, 100)?;
+    let bytes = encode(&DynamicImage::ImageRgba8(canvas), ImageFormat::Png, 100)?;
     save_with_suffix(input, " With Background", "png", &bytes)
 }
 
@@ -202,59 +193,40 @@ pub struct CompressResult {
     pub saved_percent: f32,
 }
 
-/// Compresses an image by quality or target byte budget. Never saves a file larger than the original.
+/// Makes a picture smaller, by quality or to fit `target_bytes`. Never saves a bigger file.
+/// Formats without a quality setting become JPG, unless the picture has transparent parts.
 pub fn compress_image(input: &Path, quality: u8, target_bytes: Option<u64>) -> Res<CompressResult> {
-    let orig_bytes = std::fs::read(input).map_err(|e| format!("Could not read image: {e}"))?;
-    let before = orig_bytes.len() as u64;
-    let img = image::load_from_memory(&orig_bytes).map_err(|e| format!("Could not decode image: {e}"))?;
-    let ext = input.extension().and_then(|e| e.to_str()).unwrap_or("jpg").to_lowercase();
-    let (fmt, out_ext) = match ext.as_str() {
-        "png" => (ImageFormat::Png, "png"),
-        "webp" => (ImageFormat::WebP, "webp"),
-        _ => (ImageFormat::Jpeg, "jpg"),
+    let before = std::fs::metadata(input).map_err(|e| format!("Could not read image: {e}"))?.len();
+    let mut img = load_image(input)?;
+    let clear = img.color().has_alpha() && img.to_rgba8().pixels().any(|p| p[3] < 255);
+    let (fmt, ext) = if clear { (ImageFormat::Png, "png") } else { (ImageFormat::Jpeg, "jpg") };
+    let limit = target_bytes.unwrap_or(before.saturating_sub(1));
+    if target_bytes.is_some_and(|t| t >= before) {
+        return Err("The picture is already smaller than that".into());
+    }
+    let bytes = loop {
+        let mut q = if target_bytes.is_some() { 92 } else { quality.clamp(20, 95) };
+        let mut b = encode(&img, fmt, q)?;
+        while b.len() as u64 > limit && fmt == ImageFormat::Jpeg && q > 40 {
+            q = q.saturating_sub(if target_bytes.is_some() { 7 } else { 12 }).max(40);
+            b = encode(&img, fmt, q)?;
+        }
+        if b.len() as u64 <= limit {
+            break b;
+        }
+        if target_bytes.is_none() {
+            return Err("This picture is already as small as it gets".into());
+        }
+        // Quality alone isn't enough: make the picture itself a bit smaller.
+        let (w, h) = (img.width() * 4 / 5, img.height() * 4 / 5);
+        if w.min(h) < 32 {
+            return Err("That size is too small for this picture".into());
+        }
+        img = img.resize(w, h, FilterType::Lanczos3);
     };
-
-    let mut chosen: Option<Vec<u8>> = None;
-    if let (Some(limit), ImageFormat::Jpeg) = (target_bytes, fmt) {
-        let mut lo = 15u8;
-        let mut hi = 95u8;
-        while lo <= hi {
-            let mid = (lo + hi) / 2;
-            let cand = encode_img(&img, fmt, mid)?;
-            if cand.len() as u64 <= limit {
-                chosen = Some(cand);
-                lo = mid.saturating_add(1);
-                if mid == 95 {
-                    break;
-                }
-            } else if mid == 15 {
-                break;
-            } else {
-                hi = mid - 1;
-            }
-        }
-        if chosen.is_none() {
-            chosen = Some(encode_img(&img, fmt, 15)?);
-        }
-    } else {
-        chosen = Some(encode_img(&img, fmt, quality)?);
-    }
-
-    let bytes = chosen.unwrap();
     let after = bytes.len() as u64;
-    if after >= before {
-        return Err(format!(
-            "Already compact: compressed output ({after} bytes) would not be smaller than the original ({before} bytes). No file was saved."
-        ));
-    }
-    let out = save_with_suffix(input, " Compressed", out_ext, &bytes)?;
-    let saved_pct = ((before - after) as f32 / before.max(1) as f32) * 100.0;
-    Ok(CompressResult {
-        path: out.display().to_string(),
-        before_bytes: before,
-        after_bytes: after,
-        saved_percent: (saved_pct * 10.0).round() / 10.0,
-    })
+    let out = save_with_suffix(input, " Compressed", ext, &bytes)?;
+    Ok(CompressResult { path: out.display().to_string(), before_bytes: before, after_bytes: after, saved_percent: (1000.0 * (before - after) as f32 / before as f32).round() / 10.0 })
 }
 
 // ---- 4. Metadata (pure-Rust marker/chunk reader & stripper) -----------------------------------------------
@@ -411,7 +383,7 @@ pub fn strip_metadata_bytes(bytes: &[u8], ext: &str, keys: Option<&[String]>) ->
     // Fallback: decode & re-encode clean pixels (drops all embedded metadata/thumbnails)
     let img = image::load_from_memory(bytes).map_err(|e| format!("Could not decode image: {e}"))?;
     let (fmt, _) = format_for_ext(ext);
-    encode_img(&img, fmt, 92)
+    encode(&img, fmt, 92)
 }
 
 pub fn strip_metadata(input: &Path, keys: Option<Vec<String>>) -> Res<PathBuf> {
@@ -438,7 +410,7 @@ pub fn redact_image(input: &Path, rects: &[RedactRect]) -> Res<PathBuf> {
     if rects.is_empty() {
         return Err("No redaction regions provided".into());
     }
-    let mut img = image::open(input).map_err(|e| format!("Could not open image: {e}"))?.to_rgba8();
+    let mut img = load_image(input)?.to_rgba8();
     let (iw, ih) = img.dimensions();
 
     for r in rects {
@@ -453,7 +425,7 @@ pub fn redact_image(input: &Path, rects: &[RedactRect]) -> Res<PathBuf> {
         let rh = y1 - y0;
         match r.mode.as_str() {
             "pixelate" => {
-                let block = 14u32;
+                let block = (rw.min(rh) / 4).clamp(16, 96);
                 let mut by = y0;
                 while by < y1 {
                     let bh = block.min(y1 - by);
@@ -484,7 +456,7 @@ pub fn redact_image(input: &Path, rects: &[RedactRect]) -> Res<PathBuf> {
             }
             "blur" => {
                 let sub = imageops::crop_imm(&img, x0, y0, rw, rh).to_image();
-                let blurred = imageops::blur(&sub, 12.0);
+                let blurred = imageops::fast_blur(&sub, (rw.min(rh) as f32 / 4.0).max(16.0));
                 imageops::replace(&mut img, &blurred, x0 as i64, y0 as i64);
             }
             _ => {
@@ -502,7 +474,7 @@ pub fn redact_image(input: &Path, rects: &[RedactRect]) -> Res<PathBuf> {
     // Re-encoding fresh pixels guarantees embedded EXIF thumbnails and metadata are completely wiped.
     let ext = input.extension().and_then(|e| e.to_str()).unwrap_or("png");
     let (fmt, out_ext) = format_for_ext(ext);
-    let bytes = encode_img(&DynamicImage::ImageRgba8(img), fmt, 92)?;
+    let bytes = encode(&DynamicImage::ImageRgba8(img), fmt, 92)?;
     save_with_suffix(input, " Redacted", out_ext, &bytes)
 }
 
@@ -524,7 +496,7 @@ pub struct EditOptions {
 }
 
 pub fn edit_image(input: &Path, opts: &EditOptions) -> Res<PathBuf> {
-    let mut img = image::open(input).map_err(|e| format!("Could not open image: {e}"))?;
+    let mut img = load_image(input)?;
     match opts.rotate_deg.rem_euclid(360) {
         90 => img = img.rotate90(),
         180 => img = img.rotate180(),
@@ -537,10 +509,19 @@ pub fn edit_image(input: &Path, opts: &EditOptions) -> Res<PathBuf> {
     if opts.flip_v {
         img = img.flipv();
     }
-    if let (Some(w), Some(h)) = (opts.resize_w, opts.resize_h) {
-        if w > 0 && h > 0 {
-            img = img.resize_exact(w, h, FilterType::Lanczos3);
+    // With only one side given, the other follows in proportion.
+    let (w0, h0) = (img.width() as f64, img.height() as f64);
+    let size = match (opts.resize_w.filter(|v| *v > 0), opts.resize_h.filter(|v| *v > 0)) {
+        (Some(w), Some(h)) => Some((w, h)),
+        (Some(w), None) => Some((w, (h0 * w as f64 / w0).round().max(1.0) as u32)),
+        (None, Some(h)) => Some(((w0 * h as f64 / h0).round().max(1.0) as u32, h)),
+        _ => None,
+    };
+    if let Some((w, h)) = size {
+        if w as u64 * h as u64 > 150_000_000 {
+            return Err("That size is too large".into());
         }
+        img = img.resize_exact(w, h, FilterType::Lanczos3);
     }
     if opts.brightness != 0 {
         img = img.brighten(opts.brightness.clamp(-100, 100));
@@ -562,7 +543,7 @@ pub fn edit_image(input: &Path, opts: &EditOptions) -> Res<PathBuf> {
 
     let ext = input.extension().and_then(|e| e.to_str()).unwrap_or("png");
     let (fmt, out_ext) = format_for_ext(ext);
-    let bytes = encode_img(&img, fmt, 92)?;
+    let bytes = encode(&img, fmt, 92)?;
     save_with_suffix(input, " Edited", out_ext, &bytes)
 }
 
@@ -573,4 +554,122 @@ pub fn save_annotated(input: &Path, png_bytes: &[u8]) -> Res<PathBuf> {
         return Err("Annotated output must be valid PNG bytes".into());
     }
     save_with_suffix(input, " Annotated", "png", png_bytes)
+}
+
+// ---- 8. Remove a plain background -------------------------------------------------------------------------
+
+/// Clears the background by spreading in from the edges over similar colours.
+/// Works for plain or softly shaded backgrounds, not for busy scenes.
+pub fn remove_background(input: &Path, tolerance: u8) -> Res<PathBuf> {
+    let mut img = load_image(input)?.to_rgba8();
+    let (w, h) = img.dimensions();
+    let (wu, hu) = (w as usize, h as usize);
+    let tol = tolerance.clamp(2, 120) as i32;
+    let src: Vec<[i32; 3]> = img.pixels().map(|p| [p[0] as i32, p[1] as i32, p[2] as i32]).collect();
+    let dist = |a: [i32; 3], b: [i32; 3]| (a[0] - b[0]).abs().max((a[1] - b[1]).abs()).max((a[2] - b[2]).abs());
+    // The usual border colour, so a subject touching the edge isn't eaten.
+    let border: Vec<usize> = (0..wu).flat_map(|x| [x, (hu - 1) * wu + x]).chain((0..hu).flat_map(|y| [y * wu, y * wu + wu - 1])).collect();
+    let mid = |c: usize| {
+        let mut v: Vec<i32> = border.iter().map(|&i| src[i][c]).collect();
+        v.sort_unstable();
+        v[v.len() / 2]
+    };
+    let base = [mid(0), mid(1), mid(2)];
+    let mut gone = vec![false; wu * hu];
+    let mut stack: Vec<usize> = Vec::new();
+    for &i in &border {
+        if !gone[i] && dist(src[i], base) <= tol * 2 {
+            gone[i] = true;
+            stack.push(i);
+        }
+    }
+    let mut cleared = stack.len();
+    while let Some(i) = stack.pop() {
+        let (x, y) = (i % wu, i / wu);
+        for j in [(x > 0).then(|| i - 1), (x + 1 < wu).then(|| i + 1), (y > 0).then(|| i - wu), (y + 1 < hu).then(|| i + wu)].into_iter().flatten() {
+            // Close to its neighbour (shading) and not far from the border colour.
+            if !gone[j] && dist(src[j], src[i]) <= tol / 2 + 1 && dist(src[j], base) <= tol * 2 {
+                gone[j] = true;
+                cleared += 1;
+                stack.push(j);
+            }
+        }
+    }
+    if cleared < wu * hu / 100 || cleared > wu * hu * 99 / 100 {
+        return Err("No plain background found. Try a different strength.".into());
+    }
+    // Soften the outline by how many neighbours were cleared.
+    for y in 0..hu {
+        for x in 0..wu {
+            let i = y * wu + x;
+            let px = img.get_pixel_mut(x as u32, y as u32);
+            if gone[i] {
+                px[3] = 0;
+                continue;
+            }
+            let mut n = 0;
+            for yy in y.saturating_sub(1)..=(y + 1).min(hu - 1) {
+                for xx in x.saturating_sub(1)..=(x + 1).min(wu - 1) {
+                    n += gone[yy * wu + xx] as u32;
+                }
+            }
+            px[3] = (px[3] as u32 * (9 - n.min(6)) / 9) as u8;
+        }
+    }
+    save_with_suffix(input, " No background", "png", &encode(&img.into(), ImageFormat::Png, 100)?)
+}
+
+// ---- 9. Collage -------------------------------------------------------------------------------------------
+
+/// Arranges pictures in even rows on a coloured sheet.
+pub fn collage(inputs: &[PathBuf], columns: u32, gap: u32, color: [u8; 3]) -> Res<PathBuf> {
+    if !(2..=30).contains(&inputs.len()) {
+        return Err("Pick between 2 and 30 pictures".into());
+    }
+    let n = inputs.len() as u32;
+    let cols = if columns == 0 { (n as f64).sqrt().ceil() as u32 } else { columns.min(n) };
+    let rows = n.div_ceil(cols);
+    let cell = (3600 / cols).min(1200);
+    let gap = gap.min(200);
+    let (w, h) = (cols * cell + (cols + 1) * gap, rows * cell + (rows + 1) * gap);
+    let mut sheet = RgbaImage::from_pixel(w, h, Rgba([color[0], color[1], color[2], 255]));
+    for (i, p) in inputs.iter().enumerate() {
+        let (r, c) = (i as u32 / cols, i as u32 % cols);
+        // A last row that isn't full stretches to the edge.
+        let in_row = if r + 1 == rows { n - r * cols } else { cols };
+        let cw = (w - gap * (in_row + 1)) / in_row;
+        let tile = load_image(p)?.resize_to_fill(cw, cell, FilterType::Triangle).to_rgba8();
+        imageops::overlay(&mut sheet, &tile, (gap + c * (cw + gap)) as i64, (gap + r * (cell + gap)) as i64);
+    }
+    save_new(&inputs[0], "Collage", "", "jpg", &encode(&sheet.into(), ImageFormat::Jpeg, 92)?)
+}
+
+// ---- 10. QR codes and text --------------------------------------------------------------------------------
+
+/// Text of every QR code in the picture.
+pub fn read_qr(input: &Path) -> Res<Vec<String>> {
+    let img = load_image(input)?;
+    let mut found = Vec::new();
+    // Big photos are easier to read when shrunk, tiny codes at full size.
+    for side in [1200u32, 2400, 700] {
+        let g = if img.width().max(img.height()) > side { img.resize(side, side, FilterType::Triangle) } else { img.clone() }.to_luma8();
+        let mut p = rqrr::PreparedImage::prepare_from_greyscale(g.width() as usize, g.height() as usize, |x, y| g.get_pixel(x as u32, y as u32)[0]);
+        for grid in p.detect_grids() {
+            if let Ok((_, t)) = grid.decode() {
+                if !found.contains(&t) {
+                    found.push(t);
+                }
+            }
+        }
+        if !found.is_empty() {
+            return Ok(found);
+        }
+    }
+    Err("No QR code found in this picture".into())
+}
+
+/// Text recognised in the picture, line by line.
+pub fn read_text(input: &Path) -> Res<String> {
+    let t: Vec<String> = crate::oscodec::ocr(&load_image(input)?)?.into_iter().map(|l| l.into_iter().map(|w| w.text).collect::<Vec<_>>().join(" ")).collect();
+    if t.is_empty() { Err("No text found in this picture".into()) } else { Ok(t.join("\n")) }
 }

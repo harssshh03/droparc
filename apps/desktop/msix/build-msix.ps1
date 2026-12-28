@@ -1,4 +1,4 @@
-# Builds Fluxo and wraps it in an MSIX for the Microsoft Store (the Store signs it for you, so no certificate is needed).
+# Builds DropArc and wraps it in an MSIX for the Microsoft Store (the Store signs it for you, so no certificate is needed).
 # Usage (from apps\desktop):   .\msix\build-msix.ps1            builds the app, then the MSIX
 #                              .\msix\build-msix.ps1 -SkipBuild reuses the exe you already built
 param([switch]$SkipBuild)
@@ -26,7 +26,7 @@ if (-not $SkipBuild) {
     } finally { Pop-Location }
 }
 
-$exe = Join-Path $root "target\release\fluxo-desktop.exe"
+$exe = Join-Path $root "target\release\droparc-desktop.exe"
 if (-not (Test-Path $exe)) { throw "Could not find $exe. Build the app first." }
 
 $kits = Join-Path ${env:ProgramFiles(x86)} "Windows Kits\10\bin"
@@ -37,7 +37,7 @@ if (-not $makeappx) { throw "makeappx.exe not found. Install the Windows 11 SDK:
 $stage = Join-Path $here "staging"
 if (Test-Path $stage) { Remove-Item -Recurse -Force $stage }
 New-Item -ItemType Directory -Path $stage | Out-Null
-Copy-Item $exe (Join-Path $stage "fluxo-desktop.exe")
+Copy-Item $exe (Join-Path $stage "droparc-desktop.exe")
 Copy-Item (Join-Path $here "Assets") (Join-Path $stage "Assets") -Recurse
 
 $esc = { param($s) [System.Security.SecurityElement]::Escape($s) }
@@ -45,7 +45,7 @@ $xml = Get-Content (Join-Path $here "AppxManifest.xml.template") -Raw
 $xml = $xml.Replace("{{NAME}}", (& $esc $id.name)).Replace("{{PUBLISHER}}", (& $esc $id.publisher)).Replace("{{PUBLISHER_DISPLAY}}", (& $esc $id.publisherDisplayName)).Replace("{{VERSION}}", $version)
 [System.IO.File]::WriteAllText((Join-Path $stage "AppxManifest.xml"), $xml, (New-Object System.Text.UTF8Encoding $false))
 
-$out = Join-Path $here ("Fluxo_{0}_x64.msix" -f $version)
+$out = Join-Path $here ("DropArc_{0}_x64.msix" -f $version)
 if (Test-Path $out) { Remove-Item $out }
 & $makeappx.FullName pack /d $stage /p $out /o
 if ($LASTEXITCODE -ne 0) { throw "makeappx failed" }

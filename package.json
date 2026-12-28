@@ -1,5 +1,5 @@
 {
-  "name": "fluxo",
+  "name": "droparc",
   "private": true,
   "scripts": {
     "dev:web": "pnpm --filter web dev",
@@ -8,6 +8,7 @@
     "typecheck": "pnpm --filter web typecheck",
     "dev:desktop": "pnpm --filter desktop tauri dev",
     "build:desktop": "pnpm --filter desktop tauri build",
-    "test:engine": "cargo test -p fluxo-engine"
+    "test:engine": "cargo test -p droparc-engine",
+    "test:desktop": "cargo test -p droparc-desktop --lib"
   }
 }

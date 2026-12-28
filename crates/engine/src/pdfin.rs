@@ -9,15 +9,21 @@ use crate::doc::{Block, Doc, Run};
 use crate::util::{read_bytes, Res};
 use crate::Out;
 
-/// Page images are rendered at this scale (2.0 = 144 dpi).
-const SCALE: f32 = 2.0;
 /// Safety limit so a 2000-page PDF can't fill the disk with images.
 const MAX_IMAGE_PAGES: usize = 200;
 
 pub fn convert(input: &Path, t: &str, title: &str) -> Res<Vec<Out>> {
     let bytes = read_bytes(input)?;
     match t {
-        "png" | "jpg" => pages_to_images_at_scale(bytes, t, SCALE),
+        "png" | "jpg" => pages_to_images_at_scale(bytes, t, crate::prefs().pdf_dpi as f32 / 72.0),
+        "pptx" => {
+            let mut pages = Vec::new();
+            for p in pages_to_images_at_scale(bytes, "jpg", 2.0)? {
+                let (w, h) = image::load_from_memory(&p.bytes).map(|i| (i.width() as f32 / 2.0, i.height() as f32 / 2.0)).map_err(|e| e.to_string())?;
+                pages.push((p.bytes, w, h));
+            }
+            Ok(Out::one(crate::pptx::from_images(&pages)?))
+        }
         _ => {
             let doc = match text_doc(&bytes, title) {
                 Ok(d) => d,
@@ -35,7 +41,7 @@ const NO_TEXT: &str = "This PDF is a scan (pictures of pages), so there is no te
 
 /// A document made only of the rendered page images, for PDFs without selectable text.
 fn scan_doc(bytes: Vec<u8>, title: &str) -> Res<Doc> {
-    let pages = pages_to_images_at_scale(bytes, "png", SCALE)?;
+    let pages = pages_to_images_at_scale(bytes, "png", 2.0)?;
     let mut doc = Doc { title: title.to_string(), blocks: Vec::new() };
     for (i, p) in pages.into_iter().enumerate() {
         if i > 0 {

@@ -1,0 +1,26 @@
+version: '3'
+
+tasks:
+  frontend:build:
+    dir: ../apps/desktop
+    cmds:
+      - pnpm build
+      - cmd: powershell -Command "New-Item -ItemType Directory -Force -Path ../../desktop-go/frontend/dist | Out-Null; Copy-Item -Recurse -Force dist/* ../../desktop-go/frontend/dist/"
+
+  test:
+    cmds:
+      - go vet -unsafeptr=false ./...
+      - go test ./...
+
+  build:windows:
+    deps: [frontend:build]
+    env:
+      CGO_ENABLED: '0'
+      GOOS: windows
+      GOARCH: amd64
+    cmds:
+      - go build -ldflags="-H=windowsgui -s -w" -o build/DropArc.exe .
+
+  dev:
+    cmds:
+      - wails3 dev

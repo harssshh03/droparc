@@ -146,8 +146,8 @@ pub fn percent_decode(s: &str) -> String {
     let mut out = Vec::with_capacity(b.len());
     let mut i = 0;
     while i < b.len() {
-        if b[i] == b'%' && i + 2 < b.len() + 0 && i + 2 <= b.len() - 1 + 0 {
-            if let Ok(v) = u8::from_str_radix(&s[i + 1..i + 3], 16) {
+        if b[i] == b'%' && i + 2 < b.len() {
+            if let Some(v) = std::str::from_utf8(&b[i + 1..i + 3]).ok().and_then(|h| u8::from_str_radix(h, 16).ok()) {
                 out.push(v);
                 i += 3;
                 continue;
@@ -183,4 +183,24 @@ pub fn safe_local_path(base_dir: &Path, raw: &str) -> Option<std::path::PathBuf>
         return None;
     }
     Some(target)
+}
+
+/// A command that never flashes a console window.
+pub fn quiet(exe: &Path) -> std::process::Command {
+    let mut c = std::process::Command::new(exe);
+    c.stdin(std::process::Stdio::null());
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        c.creation_flags(0x0800_0000); // CREATE_NO_WINDOW
+    }
+    c
+}
+
+/// A number that differs on every call, for temporary names.
+pub fn stamp() -> u128 {
+    use std::sync::atomic::{AtomicU32, Ordering};
+    static N: AtomicU32 = AtomicU32::new(0);
+    let t = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_nanos()).unwrap_or(0);
+    t * 1000 + N.fetch_add(1, Ordering::Relaxed) as u128 % 1000
 }
