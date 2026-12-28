@@ -15,4 +15,5 @@ apps/desktop/msix/*.msix
 droparc-ref/
 intro-videos-ref/
 examples/
+web-images/
 *.tsbuildinfo
