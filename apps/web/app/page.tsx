@@ -68,7 +68,7 @@ export default function Home() {
 
         <section id="wheels" className="scroll-mt-20 pb-24">
           <h2>Three keys, three wheels</h2>
-          <p className="sub">Tap one while you drag. Pick a kind of file to see what it can do.</p>
+          <p className="sub">Click a file and tap one, or tap it while you drag. Pick a kind of file to see what it can do.</p>
           <TryIt />
           <div className="mt-10 grid gap-x-10 gap-y-7 md:grid-cols-3">
             {extras.map(([t, d]) => (

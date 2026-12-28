@@ -1,20 +1,24 @@
 # DropArc
 
-Drag a file. Tap a key. Drop. Everything runs on your PC; nothing is uploaded.
+Click a file. Tap a key. Pick. Everything runs on your PC; nothing is uploaded.
 
 For Windows 10 and 11. macOS comes later.
 
 ## Start
 
-Install DropArc, open it, press **Start**. Then, in File Explorer, start dragging a file and tap a key:
+Install DropArc, open it, press **Start**. Then, in File Explorer or on the desktop, click a file (or select several) and tap a key:
 
-| Tap while dragging | Wheel |
+| Tap | Wheel |
 |---|---|
 | **Shift** | Convert: change the format |
 | **Ctrl** | Tools: crop, compress, sign and more |
 | **Alt** | Files: share, float, copy, move, zip |
 
-Let go of the key; the wheel stays. Drop on a slice, or in the middle to cancel. Tap another key to switch wheels.
+The wheel opens at the pointer. Click a slice. Tap another key to switch wheels; tap the same key again, press Esc or click anywhere else to close it.
+
+It also works in one move: start dragging a file, tap a key, and drop the file on a slice.
+
+A key counts only when it is tapped on its own, so Ctrl+C, Shift+click and Ctrl+scroll work as always.
 
 The new file appears next to the original, and a small note at the bottom of the screen shows it, with Undo.
 

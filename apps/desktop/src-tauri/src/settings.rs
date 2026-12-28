@@ -9,7 +9,7 @@ use crate::logfile::{data_dir, log};
 #[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Settings {
-    /// Keys tapped while dragging a file, one per wheel: "shift", "ctrl" or "alt"
+    /// Keys tapped with a file selected or dragged, one per wheel: "shift", "ctrl" or "alt"
     pub convert_key: String,
     pub tools_key: String,
     pub files_key: String,
