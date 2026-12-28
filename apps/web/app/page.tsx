@@ -1,4 +1,4 @@
-import { Heart, Plus } from "lucide-react";
+import { Coffee, Plus } from "lucide-react";
 import { Finder } from "./finder";
 import HeroVideo from "./hero-video";
 import { SoundToggle } from "./sound";
@@ -7,7 +7,7 @@ import { TryIt } from "./try";
 const env = process.env;
 const STORE_URL = env.NEXT_PUBLIC_STORE_URL || "https://apps.microsoft.com/detail/9P1T49TV1MCH";
 
-const SUPPORT_URL = env.NEXT_PUBLIC_SUPPORT_URL || "https://checkout.dodopayments.com/buy/pdt_0NsLblHXHb81Wuu1Rjo2r?quantity=1";
+const COFFEE_URL = env.NEXT_PUBLIC_BUYMEACOFFEE_URL || "https://www.buymeacoffee.com/harssh";
 
 const faq: [string, string][] = [
   ["Is it free?", "Yes. No account and no subscription."],
@@ -111,11 +111,11 @@ export default function Home() {
         <section id="support" className="card my-16 flex scroll-mt-24 flex-wrap items-center justify-between gap-x-8 gap-y-5 p-7 md:p-9">
           <div>
             <h3 className="text-xl font-semibold tracking-tight">DropArc is free</h3>
-            <p className="mt-1.5 text-[15px] text-mute">If DropArc saves you time, you can support its developer. One time, any amount.</p>
+            <p className="mt-1.5 text-[15px] text-mute">If DropArc saves you time, you can buy its developer a coffee.</p>
           </div>
-          <a href={SUPPORT_URL} target="_blank" rel="noreferrer" data-cuelume-tap className="get soft">
-            <Heart size={17} strokeWidth={2} />
-            Support
+          <a href={COFFEE_URL} target="_blank" rel="noreferrer" data-cuelume-tap className="get soft">
+            <Coffee size={18} strokeWidth={2} />
+            Buy me a coffee
           </a>
         </section>
       </main>
@@ -123,9 +123,6 @@ export default function Home() {
       <footer className="flex flex-wrap items-center justify-center gap-x-6 gap-y-2 px-5 pb-10 text-sm text-mute">
         <span>DropArc for Windows. macOS is coming later.</span>
         {env.NEXT_PUBLIC_REPO_URL && <a href={env.NEXT_PUBLIC_REPO_URL}>GitHub</a>}
-        <a href={env.NEXT_PUBLIC_BUYMEACOFFEE_URL || "https://www.buymeacoffee.com/harssh"} target="_blank" rel="noreferrer" className="hover:text-ink">
-          Buy me a coffee
-        </a>
       </footer>
     </>
   );

@@ -9,7 +9,7 @@ DropArc is an update of the product that is already in the Store as "Fluxo File 
 1. Partner Center > **Fluxo File Converter** > **Product management** > **Manage app names**: reserve **DropArc**. The name in the package must be reserved first, or the upload is refused.
 2. From `apps\desktop` run `.\msix\build-msix.ps1`. It creates `DropArc_<version>_x64.msix`.
 3. Start an update of the product. On **Packages**, add the new file and remove the old one.
-4. On **Store listing**, choose DropArc as the product name and replace the description, screenshots and logos.
+4. On **Store listing**, choose DropArc as the product name. The text and pictures to use are in `store/listing.md`.
 5. Submit. When it is live, the old name can be removed under **Manage app names**.
 
 Every later update needs a higher `version` in `src-tauri/tauri.conf.json` (and Cargo.toml / package.json).
