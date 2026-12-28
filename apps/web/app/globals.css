@@ -14,7 +14,7 @@
   :root {
     --lift-1: 0 1px 2px rgb(24 24 27 / 0.06), 0 4px 12px -2px rgb(24 24 27 / 0.1);
     --lift-2: 0 1px 2px rgb(24 24 27 / 0.04), 0 8px 20px -6px rgb(24 24 27 / 0.08), 0 24px 48px -16px rgb(24 24 27 / 0.12);
-    --lift-3: 0 2px 4px rgb(24 24 27 / 0.04), 0 12px 28px -8px rgb(24 24 27 / 0.1), 0 40px 72px -28px rgb(24 24 27 / 0.24);
+    --lift-3: 0 10px 24px -12px rgb(24 24 27 / 0.1), 0 36px 60px -36px rgb(24 24 27 / 0.2);
   }
   html {
     color-scheme: light;
@@ -110,6 +110,10 @@
   .chip[aria-pressed="true"] {
     background: var(--color-acc);
     color: #fff;
+  }
+  .top {
+    /* Covers the hairline gaps browsers leave when the page is zoomed */
+    box-shadow: 0 -2px 0 #fff, 0 1px 0 #fff;
   }
   .scene {
     background: #e9e9ed;
