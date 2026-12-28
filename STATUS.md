@@ -36,6 +36,5 @@
 
 ## To do
 
-- The Store listing is still registered as Fluxo (`msix/identity.json` and the names in the manifest). Reserve "DropArc" in Partner Center, then change them.
-- `desktop-go` is an older prototype that doesn't match this version.
+- The Store still shows version 0.1.0 as "Fluxo File Converter". `apps/desktop/msix/README.md` has the steps to update it to DropArc.
 - `vendor/wry` is a copy of a library with one fix: a dropped file is reported as copied, never as moved. Remove it once wry does this itself.

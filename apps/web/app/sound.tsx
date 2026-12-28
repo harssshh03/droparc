@@ -6,7 +6,18 @@ import { Volume2, VolumeX } from "lucide-react";
 export function Sound() {
   useEffect(() => {
     setVolume(0.6);
-    return bind();
+    const unbind = bind();
+    // Focus rings are for people using the keyboard, so they only show after Tab.
+    const root = document.documentElement;
+    const key = (e: KeyboardEvent) => e.key === "Tab" && root.setAttribute("data-keys", "");
+    const point = () => root.removeAttribute("data-keys");
+    addEventListener("keydown", key, true);
+    addEventListener("pointerdown", point, true);
+    return () => {
+      unbind();
+      removeEventListener("keydown", key, true);
+      removeEventListener("pointerdown", point, true);
+    };
   }, []);
   return null;
 }

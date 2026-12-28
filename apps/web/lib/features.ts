@@ -4,7 +4,7 @@ import {
 } from "lucide-react";
 
 export type Slice = { label: string; hint: string; icon?: LucideIcon };
-export type Kind = { id: string; name: string; icon: LucideIcon; file: string; size: string; reads: string; to: string[]; tools: Slice[]; needs?: string };
+export type Kind = { id: string; name: string; icon: LucideIcon; file: string; reads: string[]; to: string[]; tools: Slice[]; needs?: string; needsFor?: string[] };
 
 const compress: Slice = { label: "Compress", hint: "Make it smaller, or fit an exact size", icon: Shrink };
 const crop: Slice = { label: "Crop", hint: "Keep only the part you need", icon: Crop };
@@ -17,8 +17,8 @@ const join: Slice = { label: "Join", hint: "Several clips, one after another", i
 /** What the app really does. Keep in step with the README and the app's own lists. */
 export const KINDS: Kind[] = [
   {
-    id: "pictures", name: "Pictures", icon: Image, file: "Holiday.png", size: "2.4 MB",
-    reads: "PNG, JPG, WEBP, HEIC, AVIF, SVG, BMP, TIFF, GIF, ICO",
+    id: "pictures", name: "Pictures", icon: Image, file: "Holiday.png",
+    reads: ["PNG", "JPG", "WEBP", "HEIC", "AVIF", "SVG", "BMP", "TIFF", "GIF", "ICO"],
     to: ["JPG", "PNG", "WEBP", "PDF", "GIF", "ICO", "BMP", "TIFF", "DOCX"],
     tools: [
       compress, crop,
@@ -29,11 +29,12 @@ export const KINDS: Kind[] = [
       redact,
       { label: "Clean", hint: "Removes location and camera details", icon: ShieldCheck },
     ],
-    needs: "HEIC and AVIF need Microsoft's free codec",
+    needs: "Needs Microsoft's free codec",
+    needsFor: ["HEIC", "AVIF"],
   },
   {
-    id: "pdf", name: "PDF", icon: FileText, file: "Contract.pdf", size: "1.1 MB",
-    reads: "PDF",
+    id: "pdf", name: "PDF", icon: FileText, file: "Contract.pdf",
+    reads: ["PDF"],
     to: ["DOCX", "PPTX", "JPG", "PNG", "TXT", "MD", "EPUB"],
     tools: [
       compress, crop, redact, split,
@@ -44,25 +45,28 @@ export const KINDS: Kind[] = [
     ],
   },
   {
-    id: "video", name: "Video", icon: Video, file: "Clip.mp4", size: "48 MB",
-    reads: "MP4, MOV, MKV, AVI, WEBM, M4V, WMV",
+    id: "video", name: "Video", icon: Video, file: "Clip.mp4",
+    reads: ["MP4", "MOV", "MKV", "AVI", "WEBM", "M4V", "WMV"],
     to: ["MP4", "MOV", "GIF", "MP3", "M4A", "WAV"],
     tools: [compress, crop, trim, { label: "GIF", hint: "A short loop for any chat", icon: FileImage }, speed, split, join, { label: "Mute", hint: "The picture stays untouched", icon: VolumeX }],
     needs: "Needs ffmpeg, free",
   },
   {
-    id: "audio", name: "Audio", icon: AudioLines, file: "Interview.wav", size: "31 MB",
-    reads: "M4A, MP3, WAV, AIFF, FLAC, OGG, OPUS, AAC, WMA",
+    id: "audio", name: "Audio", icon: AudioLines, file: "Interview.wav",
+    reads: ["M4A", "MP3", "WAV", "AIFF", "FLAC", "OGG", "OPUS", "AAC", "WMA"],
     to: ["MP3", "M4A", "WAV", "AIFF", "FLAC"],
     tools: [compress, trim, speed, split, join],
     needs: "Needs ffmpeg, free",
   },
-  { id: "documents", name: "Documents", icon: Type, file: "Report.docx", size: "320 KB", reads: "DOCX, RTF, MD, TXT, HTML, EPUB", to: ["PDF", "DOCX", "TXT", "MD", "HTML", "EPUB", "PNG", "JPG"], tools: [] },
-  { id: "sheets", name: "Spreadsheets", icon: Table, file: "Budget.xlsx", size: "86 KB", reads: "XLSX, XLSM, XLS, ODS, CSV, TSV", to: ["PDF", "XLSX", "ODS", "CSV", "TSV"], tools: [] },
-  { id: "slides", name: "Slides", icon: Presentation, file: "Pitch.pptx", size: "9 MB", reads: "PPT, PPTX", to: ["PDF", "PNG", "JPG"], tools: [], needs: "Needs LibreOffice, free" },
-  { id: "subtitles", name: "Subtitles", icon: Captions, file: "Film.srt", size: "64 KB", reads: "SRT, VTT", to: ["SRT", "VTT", "TXT"], tools: [] },
-  { id: "archives", name: "Archives", icon: Archive, file: "Backup.zip", size: "120 MB", reads: "ZIP, TAR, GZ", to: ["ZIP", "TAR", "GZ"], tools: [] },
+  { id: "documents", name: "Documents", icon: Type, file: "Report.docx", reads: ["DOCX", "RTF", "MD", "TXT", "HTML", "EPUB"], to: ["PDF", "DOCX", "TXT", "MD", "HTML", "EPUB", "PNG", "JPG"], tools: [] },
+  { id: "sheets", name: "Spreadsheets", icon: Table, file: "Budget.xlsx", reads: ["XLSX", "XLSM", "XLS", "ODS", "CSV", "TSV"], to: ["PDF", "XLSX", "ODS", "CSV", "TSV"], tools: [] },
+  { id: "slides", name: "Slides", icon: Presentation, file: "Pitch.pptx", reads: ["PPT", "PPTX"], to: ["PDF", "PNG", "JPG"], tools: [], needs: "Needs LibreOffice, free" },
+  { id: "subtitles", name: "Subtitles", icon: Captions, file: "Film.srt", reads: ["SRT", "VTT"], to: ["SRT", "VTT", "TXT"], tools: [] },
+  { id: "archives", name: "Archives", icon: Archive, file: "Backup.zip", reads: ["ZIP", "TAR", "GZ"], to: ["ZIP", "TAR", "GZ"], tools: [] },
 ];
+
+/** The app never offers a file its own format. */
+export const targetsOf = (kind: Kind, from: string) => kind.to.filter((t) => t !== from);
 
 export const FILE_ACTIONS: Slice[] = [
   { label: "Share", hint: "Opens the Windows share window", icon: Share2 },

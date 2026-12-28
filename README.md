@@ -78,4 +78,3 @@ pnpm test:desktop      app backend tests
 - `apps/desktop`: the app (Tauri 2, React). See its README.
 - `apps/web`: website
 - `brand`: the logo as a vector and as a 4096 px picture
-- `desktop-go`: an earlier prototype, no longer kept in step
