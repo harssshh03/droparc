@@ -1,19 +1,16 @@
 node_modules
-.next
-target
-dist
-.env*.local
 target
 dist
 gen
+.next
+.env*.local
+*.tsbuildinfo
 
 # MSIX build output
 apps/desktop/msix/staging/
 apps/desktop/msix/*.msix
 
-# Screen recordings used as design reference
+# Design references and source pictures
 droparc-ref/
-intro-videos-ref/
 examples/
 web-images/
-*.tsbuildinfo

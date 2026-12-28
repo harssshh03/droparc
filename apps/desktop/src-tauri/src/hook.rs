@@ -19,8 +19,8 @@ use crate::logfile::log;
 
 /// Marks the input we make ourselves, so only that is ignored. Touchpad drags also look "injected".
 const OURS: usize = 0x534C_494E;
-/// A key held longer than this was not a tap
-const TAP_MS: u32 = 800;
+/// A key held longer than this was not a tap. Generous, because people hold a key while they wait for the wheel.
+const TAP_MS: u32 = 3000;
 
 pub enum Ev {
     /// Open at a point, with this wheel (0 convert, 1 tools, 2 files)
@@ -51,6 +51,8 @@ static TAP_AT: AtomicU32 = AtomicU32::new(0);
 /// The wheel is open for selected files and waits for a click: its number plus one
 static PINNED: AtomicU8 = AtomicU8::new(0);
 static WHEEL: AtomicIsize = AtomicIsize::new(0);
+/// The Explorer window the wheel was last opened for
+static FRONT: AtomicIsize = AtomicIsize::new(0);
 static START_X: AtomicI32 = AtomicI32::new(0);
 static START_Y: AtomicI32 = AtomicI32::new(0);
 static LAST_X: AtomicI32 = AtomicI32::new(0);
@@ -90,7 +92,11 @@ fn class_of(h: *mut c_void) -> String {
 /// The File Explorer window or desktop the user is in, unless they are typing a name there.
 pub fn files_window() -> Option<*mut c_void> {
     unsafe {
-        let h = GetForegroundWindow();
+        let mut h = GetForegroundWindow();
+        // A click on the wheel can bring it to the front. The user is still busy with the same files.
+        if !h.is_null() && h as isize == WHEEL.load(Relaxed) {
+            h = FRONT.load(Relaxed) as _;
+        }
         if h.is_null() || !matches!(class_of(h).as_str(), "CabinetWClass" | "ExploreWClass" | "Progman" | "WorkerW") {
             return None;
         }
@@ -122,6 +128,26 @@ pub fn unpin() {
 
 pub fn pinned() -> Option<u8> {
     PINNED.load(Relaxed).checked_sub(1)
+}
+
+/// Remembers whose files the wheel is for.
+pub fn set_front(h: isize) {
+    FRONT.store(h, Relaxed);
+}
+
+/// Gives the keyboard back to Explorer when the wheel took it.
+pub fn give_back() {
+    unsafe {
+        let front = FRONT.load(Relaxed) as *mut c_void;
+        if GetForegroundWindow() as isize == WHEEL.load(Relaxed) && !front.is_null() && IsWindow(front) != 0 {
+            SetForegroundWindow(front);
+        }
+    }
+}
+
+/// Whether Windows says this key was already down. A hook is asked before that changes, so for a new press it is not.
+fn was_down(vk: u32) -> bool {
+    cfg!(test) || unsafe { GetAsyncKeyState(vk as i32) } < 0
 }
 
 /// Another modifier or a mouse button is down, so this key belongs to a shortcut or a selection.
@@ -224,7 +250,8 @@ unsafe extern "system" fn key_proc(code: i32, wparam: WPARAM, lparam: LPARAM) ->
         let down = matches!(wparam as u32, WM_KEYDOWN | WM_SYSKEYDOWN);
         if let Some(wheel) = wheel_of(vk) {
             let bit = 1 << wheel;
-            let repeat = down && HELD.load(Relaxed) & bit != 0;
+            // Windows hides key releases on its own secure screens, so what we remember is checked.
+            let repeat = down && HELD.load(Relaxed) & bit != 0 && was_down(vk);
             if down { HELD.fetch_or(bit, Relaxed) } else { HELD.fetch_and(!bit, Relaxed) };
             if down && !repeat && PRESSED.load(Relaxed) {
                 if OPEN.load(Relaxed) {
@@ -242,8 +269,13 @@ unsafe extern "system" fn key_proc(code: i32, wparam: WPARAM, lparam: LPARAM) ->
                 if alone && matches!(vk as u16, VK_LMENU | VK_RMENU | VK_MENU) {
                     send(Ev::Alt);
                 }
-            } else if !down && TAP.swap(0, Relaxed) == wheel + 1 && info.time.wrapping_sub(TAP_AT.load(Relaxed)) < TAP_MS {
-                send(Ev::Tap(wheel));
+            } else if !down && TAP.swap(0, Relaxed) == wheel + 1 {
+                let held = info.time.wrapping_sub(TAP_AT.load(Relaxed));
+                // Programs press and release Alt in an instant to bring a window forward. No finger is that fast.
+                let faked = info.flags & LLKHF_INJECTED != 0 && held < 10;
+                if held < TAP_MS && !faked {
+                    send(Ev::Tap(wheel));
+                }
             }
         } else if down {
             TAP.store(0, Relaxed);
@@ -394,7 +426,10 @@ mod tests {
 
     /// Feeds the hooks made-up input. Nothing reaches Windows.
     fn key(vk: u32, down: bool, time: u32) {
-        let k = KBDLLHOOKSTRUCT { vkCode: vk, scanCode: 0, flags: 0, time, dwExtraInfo: 0 };
+        press(vk, down, time, 0)
+    }
+    fn press(vk: u32, down: bool, time: u32, flags: u32) {
+        let k = KBDLLHOOKSTRUCT { vkCode: vk, scanCode: 0, flags, time, dwExtraInfo: 0 };
         unsafe { key_proc(0, if down { WM_KEYDOWN } else { WM_KEYUP } as WPARAM, &k as *const _ as LPARAM) };
     }
     fn mouse(msg: u32) {
@@ -425,9 +460,15 @@ mod tests {
         // Shift+click and Ctrl+scroll
         (key(shift, true, 0), mouse(WM_LBUTTONDOWN), mouse(WM_LBUTTONUP), key(shift, false, 200));
         (key(ctrl, true, 0), mouse(WM_MOUSEWHEEL), key(ctrl, false, 200));
-        // Held, with key repeat
-        (key(shift, true, 0), key(shift, true, 500), key(shift, true, 900), key(shift, false, 1000));
+        // Alt faked by a program
+        (press(alt, true, 0, LLKHF_INJECTED), press(alt, false, 0, LLKHF_INJECTED));
+        assert_eq!(got(), "alt");
+        // Forgotten
+        (key(shift, true, 0), key(shift, true, 500), key(shift, true, 3900), key(shift, false, 4000));
         assert_eq!(got(), "");
+        // Held for a moment, with key repeat
+        (key(ctrl, true, 0), key(ctrl, true, 500), key(ctrl, true, 1400), key(ctrl, false, 1500));
+        assert_eq!(got(), "tap1");
 
         // While the wheel waits: a wheel key switches it, any other key or a click elsewhere closes it.
         assert!(pin(0));

@@ -1,4 +1,4 @@
-# Status: version 0.4.4
+# Status: version 0.4.5
 
 28 December 2026. Windows only; macOS comes later.
 
@@ -11,6 +11,7 @@
 | Main window, wheel notes, tool panels, floating files, quick panel | Opened and used in the real app |
 | Drawing, crop, redact, page sorting, signing, trim handles, the three wheels | Pointer tests in a browser with a stand-in backend |
 | The website, with the intro film and its sound | Built, then opened in a browser at desktop and phone size |
+| Tapping Shift, Ctrl and Alt on a file in File Explorer | On a real PC. All three wheels opened. |
 | Which key presses open a wheel (Shift yes, Ctrl+C and Shift+click no) | Automatic test with made-up key presses |
 | A real mouse drag onto the wheel | Once, from a small test window. The new file appeared next to the original. |
 
@@ -18,7 +19,6 @@
 
 | Part | Why |
 |---|---|
-| Clicking a file, tapping a key and clicking a slice, with real hands | Needs a person at the PC |
 | Video and audio on real files | ffmpeg wasn't installed. Only the calculations behind it are tested. |
 | PowerPoint to PDF or pictures | LibreOffice wasn't installed |
 | Dragging floating files out, the share window, picking a colour | Need a person at the PC |

@@ -335,6 +335,7 @@ fn wheel_hide(app: AppHandle) {
 
 /// Hides the wheel and clears it, so the next one never shows old content.
 fn close(app: &AppHandle) {
+    hook::give_back();
     park(app);
     let _ = app.emit_to("wheel", "wheel-closed", ());
 }
@@ -363,6 +364,8 @@ fn wheel_note(app: AppHandle, height: f32) {
 }
 
 const WHEEL_SIZE: f32 = 360.0;
+/// The wheels in the order of their keys, for the log
+const NAMES: [&str; 3] = ["convert", "tools", "files"];
 
 #[derive(Clone, Serialize)]
 struct Open {
@@ -379,7 +382,7 @@ fn show_wheel(w: &tauri::WebviewWindow, h: *mut std::ffi::c_void, (x, y): (i32, 
     WHEEL_ENTERED.store(false, Relaxed);
     let n = WHEEL_COUNT.fetch_add(1, Relaxed) + 1;
     let at = hook::place(x, y, WHEEL_SIZE);
-    log(format!("wheel opened at {x},{y} {}", if paths.is_empty() { "for a drag" } else { "for the selection" }));
+    log(format!("{} wheel opened at {x},{y} {}", NAMES[wheel as usize], if paths.is_empty() { "for a drag" } else { "for the selection" }));
     let _ = w.emit("wheel-open", Open { wheel, glass: engine::b64_encode(&hook::behind(at)), paths });
     hook::show(h, at);
     n
@@ -429,14 +432,16 @@ fn start_wheel(app: AppHandle) {
                     Some(_) => {
                         hook::pin(p);
                         let _ = w.emit("wheel-page", p);
+                        log(format!("switched to the {} wheel", NAMES[p as usize]));
                     }
                     None => {
                         let Some(front) = hook::files_window().map(|h| h as isize) else { continue };
                         let at = hook::pointer();
+                        hook::set_front(front);
                         // Explorer may be slow to answer, so ask it on another thread.
                         std::thread::spawn(move || match selection::files(front as _) {
                             Ok(paths) if !paths.is_empty() => hook::send(hook::Ev::Files(at.0, at.1, p, paths)),
-                            Ok(_) => log("key tapped, but no file is selected"),
+                            Ok(_) => log(format!("{} key tapped, but no file is selected", NAMES[p as usize])),
                             Err(e) => log(format!("could not read the selection: {e}")),
                         });
                     }
@@ -531,6 +536,8 @@ pub fn run() {
     log(format!("DropArc {} starting", env!("CARGO_PKG_VERSION")));
     let hidden = std::env::args().any(|a| a == "--hidden");
     tauri::Builder::default()
+        // Otherwise the window library listens to the keyboard while one of our windows is in front, and the hook hears nothing.
+        .device_event_filter(tauri::DeviceEventFilter::Always)
         .plugin(tauri_plugin_single_instance::init(|app, _, _| windows::show_main(app)))
         .plugin(tauri_plugin_autostart::init(tauri_plugin_autostart::MacosLauncher::LaunchAgent, Some(vec!["--hidden"])))
         .plugin(tauri_plugin_global_shortcut::Builder::new().build())
