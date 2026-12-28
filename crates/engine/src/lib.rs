@@ -1,25 +1,32 @@
-//! Fluxo conversion engine. Every conversion is local and in-process: no shell,
-//! no external processes, never overwrites an existing file.
+//! DropArc conversion engine. Everything runs on this PC: no network, no shell strings, and an
+//! existing file is never overwritten. Video and audio go through ffmpeg when the user has it.
 use std::fs::{self, OpenOptions};
 use std::io::{Cursor, ErrorKind};
 use std::path::{Path, PathBuf};
+use std::sync::RwLock;
 
 use image::{imageops::FilterType, DynamicImage, ImageFormat};
 
 mod archive;
 mod doc;
 pub mod engines;
+pub mod files;
 mod fonts;
 pub mod imgtools;
-pub mod pdftools;
-pub mod svg;
-pub mod pdfvector;
+pub mod media;
 pub mod oscodec;
+pub mod pdfedit;
 mod pdfin;
 mod pdfout;
+pub mod pdftools;
+mod pptx;
 mod read;
 mod sheet;
+pub mod svg;
 mod util;
+
+pub const PNG: ImageFormat = ImageFormat::Png;
+pub use util::{b64_decode, b64_encode, percent_decode};
 
 /// One output file produced by a conversion. `suffix` is added to the file name when a
 /// conversion yields several files (one per PDF page, one per worksheet, ...).
@@ -34,6 +41,33 @@ impl Out {
     }
 }
 
+// ---- Preferences ------------------------------------------------------------------------------------------
+
+/// User preferences that affect output. Set once at startup and whenever Settings change.
+#[derive(Clone, Debug)]
+pub struct Prefs {
+    /// JPG quality, 1..=100
+    pub quality: u8,
+    /// Resolution used when a PDF page becomes a picture
+    pub pdf_dpi: u32,
+    /// Save here instead of beside the original
+    pub output_dir: Option<PathBuf>,
+}
+
+static PREFS: RwLock<Prefs> = RwLock::new(Prefs { quality: 88, pdf_dpi: 144, output_dir: None });
+
+pub fn set_prefs(p: Prefs) {
+    if let Ok(mut g) = PREFS.write() {
+        *g = p;
+    }
+}
+
+pub fn prefs() -> Prefs {
+    PREFS.read().map(|g| g.clone()).unwrap_or(Prefs { quality: 88, pdf_dpi: 144, output_dir: None })
+}
+
+// ---- Registry ---------------------------------------------------------------------------------------------
+
 #[derive(Clone, Debug)]
 pub struct RegistryEntry {
     pub id: &'static str,
@@ -41,32 +75,48 @@ pub struct RegistryEntry {
     pub inputs: &'static [&'static str],
     pub outputs: &'static [&'static str],
     pub engine: &'static str,
-    pub lossy: bool,
     pub note: &'static str,
-    pub requires_external: Option<&'static str>,
+    /// External program this needs: "ffmpeg" or "libreoffice".
+    pub requires: Option<&'static str>,
 }
 
-/// Single source of truth: wheel slices, Settings, docs, and web registry all read this list.
+/// Single source of truth: the wheel, the Formats page and the docs all read this list.
 const REGISTRY: &[RegistryEntry] = &[
     RegistryEntry {
         id: "image",
         label: "Images",
-        inputs: &["png", "jpg", "webp", "bmp", "tiff", "gif", "ico"],
-        outputs: &["PNG", "JPG", "WEBP", "BMP", "TIFF", "GIF", "ICO", "PDF", "DOCX"],
+        inputs: &["png", "jpg", "webp", "heic", "avif", "svg", "bmp", "tiff", "gif", "ico"],
+        outputs: &["PNG", "JPG", "WEBP", "PDF", "GIF", "BMP", "TIFF", "ICO", "DOCX"],
         engine: "image",
-        lossy: true,
-        note: "JPG/GIF/ICO can be lossy; transparency flattens onto white for JPG/PDF. HEIC/AVIF/SVG require OS codecs or future permissive decoder.",
-        requires_external: None,
+        note: "HEIC and AVIF use the free Microsoft codec extensions. JPG and PDF put transparent areas on white.",
+        requires: None,
+    },
+    RegistryEntry {
+        id: "video",
+        label: "Video",
+        inputs: &["mp4", "mov", "mkv", "avi", "webm", "m4v", "wmv"],
+        outputs: &["MP4", "MOV", "GIF", "MP3", "M4A", "WAV"],
+        engine: "media",
+        note: "MP3, M4A and WAV save the sound only.",
+        requires: Some("ffmpeg"),
+    },
+    RegistryEntry {
+        id: "audio",
+        label: "Audio",
+        inputs: &["m4a", "mp3", "wav", "aiff", "flac", "ogg", "opus", "aac", "wma"],
+        outputs: &["MP3", "M4A", "WAV", "AIFF", "FLAC"],
+        engine: "media",
+        note: "WAV, AIFF and FLAC are lossless.",
+        requires: Some("ffmpeg"),
     },
     RegistryEntry {
         id: "pdf",
         label: "PDF",
         inputs: &["pdf"],
-        outputs: &["TXT", "MD", "DOCX", "EPUB", "PNG", "JPG"],
+        outputs: &["DOCX", "PPTX", "JPG", "PNG", "TXT", "MD", "EPUB"],
         engine: "pdf",
-        lossy: true,
-        note: "Text extraction drops complex page layout; scanned PDFs embed rendered page images for DOCX/EPUB. Renders at 144 DPI by default (configurable up to 300 DPI).",
-        requires_external: None,
+        note: "DOCX keeps the text, not the exact layout. PPTX puts each page on a slide as a picture.",
+        requires: None,
     },
     RegistryEntry {
         id: "doc",
@@ -74,9 +124,8 @@ const REGISTRY: &[RegistryEntry] = &[
         inputs: &["docx", "rtf", "md", "txt", "html", "epub"],
         outputs: &["PDF", "DOCX", "TXT", "MD", "HTML", "EPUB", "PNG", "JPG"],
         engine: "doc",
-        lossy: true,
-        note: "Round-trips use a clean shared document model and may simplify advanced styling. PAGES/RTFD require external engine support.",
-        requires_external: None,
+        note: "Complex Word styling may be simplified.",
+        requires: None,
     },
     RegistryEntry {
         id: "sheet",
@@ -84,69 +133,26 @@ const REGISTRY: &[RegistryEntry] = &[
         inputs: &["xlsx", "xlsm", "xls", "ods", "csv", "tsv"],
         outputs: &["PDF", "XLSX", "ODS", "CSV", "TSV"],
         engine: "sheet",
-        lossy: false,
-        note: "XLS is input-only. CSV/TSV export produces one file per worksheet.",
-        requires_external: None,
+        note: "CSV and TSV save one file per sheet.",
+        requires: None,
     },
     RegistryEntry {
-        id: "subtitle_srt",
-        label: "Subtitles (SRT)",
-        inputs: &["srt"],
-        outputs: &["VTT", "TXT"],
-        engine: "subtitle",
-        lossy: false,
-        note: "TXT export drops timestamps.",
-        requires_external: None,
-    },
-    RegistryEntry {
-        id: "subtitle_vtt",
-        label: "Subtitles (VTT)",
-        inputs: &["vtt"],
-        outputs: &["SRT", "TXT"],
-        engine: "subtitle",
-        lossy: false,
-        note: "TXT export drops timestamps.",
-        requires_external: None,
-    },
-    RegistryEntry {
-        id: "image_oscodec",
-        label: "Images (HEIC / AVIF)",
-        inputs: &["heic", "avif"],
-        outputs: &["PNG", "JPG", "WEBP", "PDF", "DOCX"],
-        engine: "oscodec",
-        lossy: true,
-        note: "Uses macOS ImageIO/sips or Windows WIC (install Microsoft HEIF / AV1 extensions if missing).",
-        requires_external: Some("os-codec"),
-    },
-    RegistryEntry {
-        id: "image_svg",
-        label: "Vector (SVG)",
-        inputs: &["svg"],
-        outputs: &["PNG", "JPG", "WEBP", "PDF"],
-        engine: "svg",
-        lossy: false,
-        note: "Requires building with optional permissive feature `svg-resvg` (resvg, MPL-2.0).",
-        requires_external: Some("feature:svg-resvg"),
-    },
-    RegistryEntry {
-        id: "slides_office",
-        label: "Slides (PPT / PPTX)",
+        id: "slides",
+        label: "Slides",
         inputs: &["ppt", "pptx"],
         outputs: &["PDF", "PNG", "JPG"],
         engine: "libreoffice",
-        lossy: false,
-        note: "Uses user-installed LibreOffice (MPL-2.0, never bundled). Hidden automatically when LibreOffice is absent.",
-        requires_external: Some("libreoffice"),
+        note: "Rendered by LibreOffice.",
+        requires: Some("libreoffice"),
     },
     RegistryEntry {
-        id: "doc_apple",
-        label: "Apple / Rich Docs (PAGES / RTFD)",
-        inputs: &["pages", "rtfd"],
-        outputs: &["PDF", "DOCX", "PNG", "JPG"],
-        engine: "libreoffice",
-        lossy: true,
-        note: "Uses user-installed LibreOffice (MPL-2.0, never bundled). Hidden automatically when LibreOffice is absent.",
-        requires_external: Some("libreoffice"),
+        id: "subtitle",
+        label: "Subtitles",
+        inputs: &["srt", "vtt"],
+        outputs: &["SRT", "VTT", "TXT"],
+        engine: "subtitle",
+        note: "TXT drops the timestamps.",
+        requires: None,
     },
     RegistryEntry {
         id: "archive",
@@ -154,9 +160,8 @@ const REGISTRY: &[RegistryEntry] = &[
         inputs: &["zip", "tar", "gz"],
         outputs: &["ZIP", "TAR", "GZ"],
         engine: "archive",
-        lossy: false,
-        note: "Blocks path traversal (absolute paths, drive letters, ..) and caps uncompressed size at 1 GiB.",
-        requires_external: None,
+        note: "Up to 1 GB unpacked. Unsafe paths are refused.",
+        requires: None,
     },
 ];
 
@@ -166,8 +171,10 @@ pub fn registry_info() -> &'static [RegistryEntry] {
 
 fn canon(ext: &str) -> String {
     match ext.to_lowercase().as_str() {
-        "jpeg" => "jpg".into(),
+        "jpeg" | "jfif" => "jpg".into(),
         "tif" => "tiff".into(),
+        "heif" => "heic".into(),
+        "aif" => "aiff".into(),
         "markdown" | "mdown" | "mkd" => "md".into(),
         "htm" | "xhtml" => "html".into(),
         "text" => "txt".into(),
@@ -176,7 +183,7 @@ fn canon(ext: &str) -> String {
     }
 }
 
-fn ext_of(p: &Path) -> String {
+pub(crate) fn ext_of(p: &Path) -> String {
     canon(p.extension().and_then(|e| e.to_str()).unwrap_or(""))
 }
 
@@ -184,90 +191,88 @@ fn entry_for(ext: &str) -> Option<&'static RegistryEntry> {
     REGISTRY.iter().find(|e| e.inputs.contains(&ext))
 }
 
-/// Output formats available for this file (empty when unsupported).
+/// Broad kind used by the UI to pick tools: image, video, audio, pdf, doc, sheet, ... or "file".
+pub fn kind_of(path: &Path) -> &'static str {
+    entry_for(&ext_of(path)).map(|e| e.id).unwrap_or("file")
+}
+
+/// External program this file needs but which isn't installed.
+pub fn missing_engine(path: &Path) -> Option<&'static str> {
+    let need = entry_for(&ext_of(path))?.requires?;
+    (!engines::installed(need)).then_some(need)
+}
+
+/// Output formats available for this file (empty when unsupported or its engine is missing).
 pub fn targets(path: &Path) -> Vec<String> {
     let ext = ext_of(path);
     let Some(e) = entry_for(&ext) else { return Vec::new() };
-    match e.requires_external {
-        Some("os-codec") => {
-            if (ext == "heic" && !oscodec::heic_available()) || (ext == "avif" && !oscodec::avif_available()) {
-                return Vec::new();
-            }
-        }
-        Some("feature:svg-resvg") => {
-            if !svg::available() {
-                return Vec::new();
-            }
-        }
-        Some("libreoffice") => {
-            if !engines::detect_engines().iter().any(|x| x.id == "libreoffice" && x.installed) {
-                return Vec::new();
-            }
-        }
-        _ => {}
+    if missing_engine(path).is_some() {
+        return Vec::new();
     }
     e.outputs.iter().filter(|o| o.to_lowercase() != ext).map(|o| o.to_string()).collect()
 }
 
-/// Shared target intersection for multi-file / mixed selections.
-/// Never returns a format that would fail on any selected file.
+/// Formats every selected file can become.
 pub fn shared_targets(paths: &[PathBuf]) -> Vec<String> {
     let mut iter = paths.iter();
     let Some(first) = iter.next() else { return Vec::new() };
     let mut common = targets(first);
     for p in iter {
         let t = targets(p);
-        common.retain(|x| t.iter().any(|y| y == x));
-        if common.is_empty() {
-            break;
-        }
+        common.retain(|x| t.contains(x));
     }
     common
 }
 
-/// True when the extension is a supported raster image (unlocks the Image Tools wheel).
-pub fn is_image_path(path: &Path) -> bool {
-    matches!(ext_of(path).as_str(), "png" | "jpg" | "webp" | "bmp" | "tiff" | "gif" | "ico")
-}
-
-/// True when a conversion target is known to be lossy (surfaces an honest badge in the UI).
+/// True when a conversion throws information away (shown as a small note on the wheel).
 pub fn is_lossy_conversion(input: &Path, target: &str) -> bool {
     let t = target.to_lowercase();
     let ext = ext_of(input);
-    matches!(t.as_str(), "jpg" | "gif" | "ico")
+    matches!(t.as_str(), "jpg" | "gif" | "ico" | "mp3")
         || (matches!(ext.as_str(), "docx" | "rtf" | "html" | "epub") && matches!(t.as_str(), "txt" | "md"))
         || (ext == "pdf" && matches!(t.as_str(), "txt" | "md" | "docx" | "epub"))
         || (matches!(ext.as_str(), "srt" | "vtt") && t == "txt")
 }
 
-/// Convert `input` to `target` next to the original. Returns the (first) new path.
-/// Convert `input` to `target` next to the original. Returns the (first) new path.
+/// Convert `input` to `target`. Returns the first new path.
 pub fn convert(input: &Path, target: &str) -> Result<PathBuf, String> {
     convert_all(input, target).map(|v| v[0].clone())
 }
 
-/// Convert `input` to `target` beside the original and return **all** created output paths (for Undo).
+/// Convert `input` to `target` and return every file created (for Undo).
 pub fn convert_all(input: &Path, target: &str) -> Result<Vec<PathBuf>, String> {
+    convert_with(input, target, &media::Ctl::none())
+}
+
+/// Same as `convert_all`, with progress and cancel for long jobs.
+pub fn convert_with(input: &Path, target: &str, ctl: &media::Ctl) -> Result<Vec<PathBuf>, String> {
     if !input.is_file() {
         return Err(format!("Not a file: {}", input.display()));
     }
     let ext = ext_of(input);
     let t = target.to_lowercase();
+    if let Some(need) = missing_engine(input) {
+        return Err(engines::missing_message(need));
+    }
     if !targets(input).iter().any(|x| x.to_lowercase() == t) {
-        return Err(format!("Converting .{ext} to {target} isn't supported yet"));
+        return Err(format!("Converting .{ext} to {target} isn't supported"));
     }
     let engine = entry_for(&ext).map(|e| e.engine).unwrap_or("");
+    if engine == "media" {
+        return media::convert(input, &t, ctl).map(|p| vec![p]);
+    }
     let stem = input.file_stem().and_then(|s| s.to_str()).unwrap_or("output");
     let title = stem.to_string();
+    let scale = prefs().pdf_dpi as f32 / 72.0;
     // Do all the work first so a failure never leaves an empty file behind.
     let outs: Vec<Out> = match engine {
         "image" => Out::one(convert_image(input, &t, &title)?),
-        "subtitle" => Out::one(convert_subtitle(input, &ext, &t)?.into_bytes()),
+        "subtitle" => Out::one(convert_subtitle(input, &t)?.into_bytes()),
         "doc" => {
             let d = read_doc(input, &ext, &title)?;
             if t == "png" || t == "jpg" {
                 let pdf = pdfout::doc_to_pdf(&d, &pdfout::Opts { landscape: false, title: title.clone() })?;
-                pdfin::pages_to_images_at_scale(pdf, &t, 2.0)?
+                pdfin::pages_to_images_at_scale(pdf, &t, scale)?
             } else {
                 Out::one(write_doc(&d, &t, &title)?)
             }
@@ -280,58 +285,12 @@ pub fn convert_all(input: &Path, target: &str) -> Result<Vec<PathBuf>, String> {
                 sheet_convert(input, &ext, &t, &title)?
             }
         }
-        "oscodec" => {
-            let png_bytes = oscodec::convert_via_os(input, "png")?;
-            let img = image::load_from_memory(&png_bytes).map_err(|e| format!("Decoded image invalid: {e}"))?;
-            match t.as_str() {
-                "png" => Out::one(png_bytes),
-                "pdf" => Out::one(image_to_pdf(&img)?),
-                "docx" => Out::one(image_to_docx(&img, &title)?),
-                "jpg" => {
-                    let mut buf = Cursor::new(Vec::new());
-                    DynamicImage::ImageRgb8(img.to_rgb8()).write_to(&mut buf, ImageFormat::Jpeg).map_err(|e| e.to_string())?;
-                    Out::one(buf.into_inner())
-                }
-                "webp" => {
-                    let mut buf = Cursor::new(Vec::new());
-                    DynamicImage::ImageRgba8(img.to_rgba8()).write_to(&mut buf, ImageFormat::WebP).map_err(|e| e.to_string())?;
-                    Out::one(buf.into_inner())
-                }
-                _ => return Err(format!("Unsupported target {t} for .{ext}")),
-            }
-        }
-        "svg" => {
-            let png_bytes = svg::svg_to_png(input, 2.0)?;
-            let img = image::load_from_memory(&png_bytes).map_err(|e| e.to_string())?;
-            match t.as_str() {
-                "png" => Out::one(png_bytes),
-                "pdf" => Out::one(image_to_pdf(&img)?),
-                "jpg" => {
-                    let mut buf = Cursor::new(Vec::new());
-                    DynamicImage::ImageRgb8(img.to_rgb8()).write_to(&mut buf, ImageFormat::Jpeg).map_err(|e| e.to_string())?;
-                    Out::one(buf.into_inner())
-                }
-                "webp" => {
-                    let mut buf = Cursor::new(Vec::new());
-                    DynamicImage::ImageRgba8(img.to_rgba8()).write_to(&mut buf, ImageFormat::WebP).map_err(|e| e.to_string())?;
-                    Out::one(buf.into_inner())
-                }
-                _ => return Err(format!("Unsupported target {t} for SVG")),
-            }
-        }
         "libreoffice" => {
-            let tmp_dir = std::env::temp_dir().join("sling_lo_out");
-            let _ = fs::create_dir_all(&tmp_dir);
-            if t == "png" || t == "jpg" {
-                let pdf_path = engines::run_libreoffice_convert(input, "pdf", &tmp_dir)?;
-                let pdf_bytes = fs::read(&pdf_path).map_err(|e| e.to_string())?;
-                let _ = fs::remove_file(&pdf_path);
-                pdfin::pages_to_images_at_scale(pdf_bytes, &t, 2.0)?
+            let pdf = engines::libreoffice_to_pdf(input)?;
+            if t == "pdf" {
+                Out::one(pdf)
             } else {
-                let out_path = engines::run_libreoffice_convert(input, &t, &tmp_dir)?;
-                let bytes = fs::read(&out_path).map_err(|e| e.to_string())?;
-                let _ = fs::remove_file(&out_path);
-                Out::one(bytes)
+                pdfin::pages_to_images_at_scale(pdf, &t, scale)?
             }
         }
         "archive" => Out::one(archive::convert(input, &ext, &t)?),
@@ -341,22 +300,19 @@ pub fn convert_all(input: &Path, target: &str) -> Result<Vec<PathBuf>, String> {
         return Err("Nothing to write".into());
     }
     let out_ext = if engine == "archive" && t == "gz" { "tar.gz".to_string() } else { t.clone() };
-    let base_stem = if matches!(ext.as_str(), "gz") { stem.strip_suffix(".tar").unwrap_or(stem) } else { stem };
-    let mut first: Option<PathBuf> = None;
+    let base_stem = if ext == "gz" { stem.strip_suffix(".tar").unwrap_or(stem) } else { stem };
     let mut written: Vec<PathBuf> = Vec::new();
     for o in &outs {
-        let out = reserve_output(input, base_stem, &o.suffix, &out_ext)?;
-        if let Err(e) = fs::write(&out, &o.bytes) {
-            let _ = fs::remove_file(&out);
-            for w in &written {
-                let _ = fs::remove_file(w);
+        match save_new(input, base_stem, &o.suffix, &out_ext, &o.bytes) {
+            Ok(p) => written.push(p),
+            Err(e) => {
+                for w in &written {
+                    let _ = fs::remove_file(w);
+                }
+                return Err(e);
             }
-            return Err(format!("Could not write output: {e}"));
         }
-        written.push(out.clone());
-        first.get_or_insert(out);
     }
-    let _ = first;
     Ok(written)
 }
 
@@ -427,7 +383,8 @@ fn safe_name(s: &str) -> String {
 
 /// Atomically claims a free file name beside the input: `name.ext`, `name (1).ext`, ...
 pub(crate) fn reserve_output(input: &Path, stem: &str, suffix: &str, ext: &str) -> Result<PathBuf, String> {
-    let dir = input.parent().unwrap_or_else(|| Path::new("."));
+    let pref = prefs().output_dir.filter(|d| d.is_dir());
+    let dir = pref.as_deref().or(input.parent()).unwrap_or_else(|| Path::new("."));
     let stem = format!("{stem}{suffix}");
     for n in 0..1000 {
         let name = if n == 0 { format!("{stem}.{ext}") } else { format!("{stem} ({n}).{ext}") };
@@ -439,6 +396,51 @@ pub(crate) fn reserve_output(input: &Path, stem: &str, suffix: &str, ext: &str) 
         }
     }
     Err("Too many files with that name already exist".into())
+}
+
+/// Writes `bytes` to a new file; removes the reserved name again if the write fails.
+pub(crate) fn save_new(input: &Path, stem: &str, suffix: &str, ext: &str, bytes: &[u8]) -> Result<PathBuf, String> {
+    let out = reserve_output(input, stem, suffix, ext)?;
+    fs::write(&out, bytes).map_err(|e| {
+        let _ = fs::remove_file(&out);
+        format!("Could not save the file: {e}")
+    })?;
+    Ok(out)
+}
+
+/// Opens any supported picture upright (camera rotation applied), including HEIC, AVIF and SVG.
+pub fn load_image(path: &Path) -> Result<DynamicImage, String> {
+    use image::ImageDecoder;
+    match ext_of(path).as_str() {
+        "heic" | "avif" => return oscodec::decode(path),
+        "svg" => return svg::render(path, 2.0),
+        _ => {}
+    }
+    let mut dec = image::ImageReader::open(path)
+        .and_then(|r| r.with_guessed_format())
+        .map_err(|e| format!("Could not open the image: {e}"))?
+        .into_decoder()
+        .map_err(|e| format!("Could not read the image: {e}"))?;
+    let o = dec.orientation().unwrap_or(image::metadata::Orientation::NoTransforms);
+    let mut img = DynamicImage::from_decoder(dec).map_err(|e| format!("Could not read the image: {e}"))?;
+    img.apply_orientation(o);
+    Ok(img)
+}
+
+/// Drops transparency onto white, for formats without an alpha channel.
+pub(crate) fn flatten(img: &DynamicImage) -> image::RgbImage {
+    if !img.color().has_alpha() {
+        return img.to_rgb8();
+    }
+    let rgba = img.to_rgba8();
+    let mut out = image::RgbImage::new(rgba.width(), rgba.height());
+    for (s, d) in rgba.pixels().zip(out.pixels_mut()) {
+        let a = s[3] as u32;
+        for c in 0..3 {
+            d[c] = ((s[c] as u32 * a + 255 * (255 - a)) / 255) as u8;
+        }
+    }
+    out
 }
 
 fn push_obj(out: &mut Vec<u8>, offs: &mut Vec<usize>, body: &[u8]) {
@@ -493,25 +495,21 @@ fn image_to_docx(img: &DynamicImage, title: &str) -> Result<Vec<u8>, String> {
 }
 
 fn convert_image(input: &Path, t: &str, title: &str) -> Result<Vec<u8>, String> {
-    let img = image::open(input).map_err(|e| format!("Could not read image: {e}"))?;
-    let (fmt, img) = match t {
-        "png" => (ImageFormat::Png, img),
-        "jpg" => (ImageFormat::Jpeg, DynamicImage::ImageRgb8(img.to_rgb8())),
-        "webp" => (ImageFormat::WebP, DynamicImage::ImageRgba8(img.to_rgba8())),
-        "bmp" => (ImageFormat::Bmp, img),
-        "tiff" => (ImageFormat::Tiff, img),
-        "gif" => (ImageFormat::Gif, DynamicImage::ImageRgba8(img.to_rgba8())),
+    let img = load_image(input)?;
+    let fmt = match t {
+        "png" => ImageFormat::Png,
+        "jpg" => ImageFormat::Jpeg,
+        "webp" => ImageFormat::WebP,
+        "bmp" => ImageFormat::Bmp,
+        "tiff" => ImageFormat::Tiff,
+        "gif" => ImageFormat::Gif,
+        "ico" => ImageFormat::Ico,
         "pdf" => return image_to_pdf(&img),
         "docx" => return image_to_docx(&img, title),
-        "ico" => {
-            let img = if img.width() > 256 || img.height() > 256 { img.resize(256, 256, FilterType::Lanczos3) } else { img };
-            (ImageFormat::Ico, DynamicImage::ImageRgba8(img.to_rgba8()))
-        }
         _ => return Err("Unsupported image format".into()),
     };
-    let mut buf = Cursor::new(Vec::new());
-    img.write_to(&mut buf, fmt).map_err(|e| format!("Could not encode {}: {e}", t.to_uppercase()))?;
-    Ok(buf.into_inner())
+    let img = if t == "ico" && (img.width() > 256 || img.height() > 256) { img.resize(256, 256, FilterType::Lanczos3) } else { img };
+    imgtools::encode(&img, fmt, prefs().quality)
 }
 
 struct Cue { start: String, end: String, text: Vec<String> }
@@ -545,7 +543,7 @@ fn norm_time(t: &str, sep: char) -> String {
     if t.matches(':').count() == 1 { format!("00:{t}") } else { t }
 }
 
-fn convert_subtitle(input: &Path, _ext: &str, t: &str) -> Result<String, String> {
+fn convert_subtitle(input: &Path, t: &str) -> Result<String, String> {
     let cues = parse_cues(&read_text(input)?)?;
     Ok(match t {
         "vtt" => {

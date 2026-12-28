@@ -21,11 +21,11 @@ const faq: [string, string][] = [
   ],
   [
     "How do I use it?",
-    "Open DropArc once and finish setup. It then runs quietly in the system tray. In File Explorer, drag a file and tap Shift to get the format wheel, or tap Ctrl for editing tools and file actions.",
+    "Open DropArc once and press Start. It then runs quietly in the system tray. In File Explorer, drag a file and tap Shift to convert it, Ctrl for tools or Alt for file actions.",
   ],
   [
     "Which formats are supported?",
-    "See the table above. Some conversions need extra software on your PC: DOCX needs LibreOffice, and HEIC or AVIF need a decoder.",
+    "See the table above. Most work right away. Video and audio use ffmpeg, slides use LibreOffice, and HEIC or AVIF use Microsoft's codec. All are free, and DropArc helps you install them.",
   ],
 ];
 
@@ -162,7 +162,7 @@ export default function Home() {
         <section id="actions" className="scroll-mt-20 pb-20">
           <h2 className="text-3xl font-medium tracking-tight">File actions</h2>
           <p className="mt-1 text-sm mute">
-            Drag any file or folder, then tap Ctrl.
+            Drag any file or folder, then tap Alt.
           </p>
           <ActionsSection />
           <p className="mt-4 text-xs mute">

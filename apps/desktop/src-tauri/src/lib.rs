@@ -1,1116 +1,420 @@
-use serde::{Deserialize, Serialize};
-use std::path::PathBuf;
-use std::sync::atomic::{AtomicBool, Ordering::SeqCst};
-use std::sync::Mutex;
-use tauri::menu::{Menu, MenuItem};
-use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
-use tauri::{Emitter, Manager};
+//! DropArc for Windows: tray app, drag wheel, studio, shelf, quick panel and screen stickers.
+use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicBool, Ordering::Relaxed};
+use std::time::Duration;
 
+use droparc_engine as engine;
+use serde::Serialize;
+use tauri::menu::{Menu, MenuItem, PredefinedMenuItem};
+use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
+use tauri::{AppHandle, Emitter, Manager};
+use tauri_plugin_global_shortcut::{GlobalShortcutExt, ShortcutState};
+
+mod clip;
+mod hook;
+mod jobs;
 mod logfile;
-#[cfg(windows)]
-mod overlay;
-#[cfg(target_os = "macos")]
-mod overlay_macos;
+mod settings;
+mod share;
+mod system;
+mod windows;
 
 use logfile::log;
+use settings::Settings;
 
-static BUSY: AtomicBool = AtomicBool::new(false);
-static ENTERED: AtomicBool = AtomicBool::new(false);
-static SHELF: Mutex<Vec<String>> = Mutex::new(Vec::new());
-static PENDING_TOOL: Mutex<Option<(String, String)>> = Mutex::new(None);
+/// The wheel is working or showing a result, so letting go of the mouse must not hide it.
+static WHEEL_BUSY: AtomicBool = AtomicBool::new(false);
+/// The dragged file has reached the wheel window.
+static WHEEL_ENTERED: AtomicBool = AtomicBool::new(false);
+/// The colour picker is open, so the quick panel must stay although it lost the focus.
+static PANEL_HOLD: AtomicBool = AtomicBool::new(false);
 
-// ---- Types shared with frontend --------------------------------------------------------------------------
+// ---- What can be done with these files --------------------------------------------------------------------
 
-#[derive(Clone, Debug, Serialize, Deserialize)]
-pub struct TargetsSummary {
-    pub targets: Vec<String>,
-    pub lossy: Vec<String>,
-    pub is_image: bool,
-    pub total_bytes: u64,
-    pub count: usize,
+#[derive(Serialize)]
+struct Info {
+    kind: String,
+    targets: Vec<String>,
+    lossy: Vec<String>,
+    bytes: u64,
+    count: usize,
+    /// "ffmpeg" or "libreoffice" when that is what's missing
+    missing: Option<String>,
 }
 
-#[derive(Clone, Debug, Serialize)]
-pub struct RegistryEntryDto {
-    pub id: String,
-    pub label: String,
-    pub inputs: Vec<String>,
-    pub outputs: Vec<String>,
-    pub engine: String,
-    pub lossy: bool,
-    pub note: String,
-    pub requires_external: Option<String>,
+#[tauri::command]
+async fn inspect(app: AppHandle, paths: Vec<String>) -> Info {
+    let p: Vec<PathBuf> = paths.iter().map(PathBuf::from).collect();
+    paths.iter().for_each(|x| windows::allow(&app, x));
+    let kind = p.first().map(|f| engine::kind_of(f)).unwrap_or("file");
+    let same = p.iter().all(|f| engine::kind_of(f) == kind);
+    let targets = engine::shared_targets(&p);
+    Info {
+        kind: if same { kind } else { "file" }.into(),
+        lossy: targets.iter().filter(|t| p.iter().any(|f| engine::is_lossy_conversion(f, t))).cloned().collect(),
+        targets,
+        bytes: p.iter().filter_map(|f| std::fs::metadata(f).ok()).filter(|m| m.is_file()).map(|m| m.len()).sum(),
+        count: p.len(),
+        missing: p.iter().find_map(|f| engine::missing_engine(f)).map(Into::into),
+    }
 }
 
-#[derive(Clone, Debug, Serialize)]
-pub struct EngineStatusDto {
-    pub id: String,
-    pub name: String,
-    pub installed: bool,
-    pub path: Option<String>,
-    pub install_hint: String,
-    pub unlocks: Vec<String>,
+#[derive(Serialize)]
+struct Helper {
+    id: String,
+    name: String,
+    installed: bool,
+    unlocks: String,
 }
 
-#[derive(Clone, Debug, Serialize)]
-pub struct MetaEntryDto {
-    pub key: String,
-    pub value: String,
+#[tauri::command]
+async fn helpers(refresh: bool) -> Vec<Helper> {
+    if refresh {
+        engine::engines::refresh();
+    }
+    engine::engines::detect_engines().into_iter().map(|e| Helper { id: e.id.into(), name: e.name.into(), installed: e.path.is_some(), unlocks: e.unlocks.into() }).collect()
 }
 
-#[derive(Clone, Debug, Serialize)]
-pub struct CompressResultDto {
-    pub path: String,
-    pub before_bytes: u64,
-    pub after_bytes: u64,
-    pub saved_percent: f32,
+#[tauri::command]
+async fn install_helper(id: String) -> Result<(), String> {
+    // Only the two known packages can be installed.
+    let e = engine::engines::detect_engines().into_iter().find(|e| e.id == id).ok_or("Unknown helper")?;
+    tauri::async_runtime::spawn_blocking(move || system::install(e.winget)).await.map_err(|e| e.to_string())?
 }
 
-#[derive(Clone, Debug, Deserialize)]
-pub struct RedactRectDto {
-    pub x: u32,
-    pub y: u32,
-    pub w: u32,
-    pub h: u32,
-    pub mode: String,
-}
+// ---- Previews ---------------------------------------------------------------------------------------------
 
-#[derive(Clone, Debug, Deserialize)]
-pub struct BgOptionsDto {
-    pub color_a: [u8; 3],
-    pub color_b: [u8; 3],
-    pub bg_image: Option<String>,
-    pub padding: u32,
-    pub radius: u32,
-    pub shadow: u32,
-    pub ratio: String,
-}
-
-#[derive(Clone, Debug, Deserialize)]
-pub struct EditOptionsDto {
-    pub rotate_deg: i32,
-    pub flip_h: bool,
-    pub flip_v: bool,
-    pub resize_w: Option<u32>,
-    pub resize_h: Option<u32>,
-    pub brightness: i32,
-    pub contrast: f32,
-    pub saturation: f32,
-}
-
-#[derive(Clone, Debug, Serialize, Deserialize)]
-pub struct HistoryItem {
-    pub input: String,
-    pub action: String,
-    pub output: String,
-    pub timestamp: u64,
-}
-
-#[derive(Clone, Debug, Serialize, Deserialize)]
-pub struct Settings {
-    pub convert_key: String,
-    pub actions_key: String,
-    pub output_folder: Option<String>,
-    pub quality: u8,
-    pub pdf_dpi: u32,
-    pub theme: String, // "system" | "light" | "dark"
-    pub sound: bool,
-    pub terminal_app: String, // "default" | "iterm"
-    pub history: Vec<HistoryItem>,
-}
-
-impl Default for Settings {
-    fn default() -> Self {
-        Self {
-            convert_key: "shift".into(),
-            actions_key: "ctrl".into(),
-            output_folder: None,
-            quality: 85,
-            pdf_dpi: 144,
-            theme: "system".into(),
-            sound: true,
-            terminal_app: "default".into(),
-            history: Vec::new(),
+/// Path of a picture the interface can show. Formats the web view can't draw get a temporary PNG.
+#[tauri::command]
+async fn preview_image(app: AppHandle, path: String, max: Option<u32>) -> Result<String, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let p = Path::new(&path);
+        let ext = p.extension().and_then(|e| e.to_str()).unwrap_or("").to_lowercase();
+        let small = std::fs::metadata(p).map(|m| m.len() < 400_000).unwrap_or(false);
+        if matches!(ext.as_str(), "png" | "jpg" | "jpeg" | "webp" | "gif" | "bmp") && (max.is_none() || small) {
+            windows::allow(&app, &path);
+            return Ok(path);
         }
-    }
-}
-
-fn settings_path() -> PathBuf {
-    logfile::data_dir().join("settings.json")
-}
-
-fn load_settings() -> Settings {
-    let p = settings_path();
-    std::fs::read_to_string(&p)
-        .ok()
-        .and_then(|s| serde_json::from_str(&s).ok())
-        .unwrap_or_default()
-}
-
-fn persist_settings(s: &Settings) -> Result<(), String> {
-    let p = settings_path();
-    if let Some(dir) = p.parent() {
-        std::fs::create_dir_all(dir).map_err(|e| e.to_string())?;
-    }
-    let json = serde_json::to_string_pretty(s).map_err(|e| e.to_string())?;
-    std::fs::write(p, json).map_err(|e| e.to_string())
-}
-
-fn record_history(input: &str, action: &str, output: &str) {
-    let mut s = load_settings();
-    let ts = std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
-        .map(|d| d.as_secs())
-        .unwrap_or(0);
-    s.history.insert(
-        0,
-        HistoryItem {
-            input: input.to_string(),
-            action: action.to_string(),
-            output: output.to_string(),
-            timestamp: ts,
-        },
-    );
-    s.history.truncate(50);
-    let _ = persist_settings(&s);
-}
-
-#[cfg(windows)]
-fn apply_keys_to_hook(s: &Settings) {
-    let cvk = overlay::vk_from_name(&s.convert_key, 0x10);
-    let avk = overlay::vk_from_name(&s.actions_key, 0x11);
-    overlay::CONVERT_VK.store(cvk, SeqCst);
-    overlay::ACTIONS_VK.store(avk, SeqCst);
-}
-
-// ---- Registry & Engines ----------------------------------------------------------------------------------
-
-#[tauri::command]
-fn registry_info() -> Vec<RegistryEntryDto> {
-    droparc_engine::registry_info()
-        .iter()
-        .map(|e| RegistryEntryDto {
-            id: e.id.into(),
-            label: e.label.into(),
-            inputs: e.inputs.iter().map(|s| s.to_string()).collect(),
-            outputs: e.outputs.iter().map(|s| s.to_string()).collect(),
-            engine: e.engine.into(),
-            lossy: e.lossy,
-            note: e.note.into(),
-            requires_external: e.requires_external.map(|s| s.into()),
-        })
-        .collect()
-}
-
-#[tauri::command]
-fn detect_engines() -> Vec<EngineStatusDto> {
-    droparc_engine::engines::detect_engines()
-        .into_iter()
-        .map(|e| EngineStatusDto {
-            id: e.id.into(),
-            name: e.name.into(),
-            installed: e.installed,
-            path: e.path,
-            install_hint: e.install_hint.into(),
-            unlocks: e.unlocks.iter().map(|s| s.to_string()).collect(),
-        })
-        .collect()
-}
-
-#[tauri::command]
-fn targets_for(path: String) -> Vec<String> {
-    droparc_engine::targets(&PathBuf::from(path))
-}
-
-#[tauri::command]
-fn targets_for_many(paths: Vec<String>) -> TargetsSummary {
-    let pbs: Vec<PathBuf> = paths.iter().map(PathBuf::from).collect();
-    let total_bytes: u64 = pbs.iter().filter_map(|p| std::fs::metadata(p).ok().map(|m| m.len())).sum();
-    let targets = droparc_engine::shared_targets(&pbs);
-    let is_image = !pbs.is_empty() && pbs.iter().all(|p| droparc_engine::is_image_path(p));
-    let lossy = if let Some(first) = pbs.first() {
-        targets
-            .iter()
-            .filter(|t| droparc_engine::is_lossy_conversion(first, t))
-            .cloned()
-            .collect()
-    } else {
-        Vec::new()
-    };
-    TargetsSummary { targets, lossy, is_image, total_bytes, count: pbs.len() }
-}
-
-// ---- Conversions & safe Undo -----------------------------------------------------------------------------
-
-#[tauri::command]
-async fn convert_file(input: String, target: String) -> Result<Vec<String>, String> {
-    let (i, t) = (input.clone(), target.clone());
-    let res = tauri::async_runtime::spawn_blocking(move || {
-        droparc_engine::convert_all(&PathBuf::from(input), &target)
-            .map(|v| v.into_iter().map(|p| p.display().to_string()).collect::<Vec<_>>())
-    })
-    .await
-    .map_err(|e| e.to_string())?;
-    match &res {
-        Ok(outs) => {
-            if let Some(first) = outs.first() {
-                record_history(&i, &format!("→ {t}"), first);
-                log(&format!("converted {i} -> {t}: {} file(s), first={first}", outs.len()));
-            }
-        }
-        Err(e) => log(&format!("convert FAILED {i} -> {t}: {e}")),
-    }
-    res
-}
-
-#[tauri::command]
-fn undo_outputs(paths: Vec<String>) -> Result<usize, String> {
-    let mut removed = 0usize;
-    for p in paths {
-        let pb = PathBuf::from(&p);
-        if pb.is_file() {
-            std::fs::remove_file(&pb).map_err(|e| format!("Could not undo {p}: {e}"))?;
-            removed += 1;
-        }
-    }
-    log(&format!("undo removed {removed} output file(s)"));
-    Ok(removed)
-}
-
-// ---- Image Tools -----------------------------------------------------------------------------------------
-
-#[tauri::command]
-async fn tool_crop(input: String, x: u32, y: u32, w: u32, h: u32) -> Result<String, String> {
-    let i = input.clone();
-    let out = tauri::async_runtime::spawn_blocking(move || {
-        droparc_engine::imgtools::crop_image(&PathBuf::from(input), x, y, w, h)
-            .map(|p| p.display().to_string())
-    })
-    .await
-    .map_err(|e| e.to_string())??;
-    record_history(&i, "Crop", &out);
-    Ok(out)
-}
-
-#[tauri::command]
-async fn tool_add_bg(input: String, opts: BgOptionsDto) -> Result<String, String> {
-    let i = input.clone();
-    let out = tauri::async_runtime::spawn_blocking(move || {
-        droparc_engine::imgtools::add_bg_image(
-            &PathBuf::from(input),
-            &droparc_engine::imgtools::BgOptions {
-                color_a: opts.color_a,
-                color_b: opts.color_b,
-                bg_image: opts.bg_image.map(PathBuf::from),
-                padding: opts.padding,
-                radius: opts.radius,
-                shadow: opts.shadow,
-                ratio: opts.ratio,
-            },
-        )
-        .map(|p| p.display().to_string())
-    })
-    .await
-    .map_err(|e| e.to_string())??;
-    record_history(&i, "Add BG", &out);
-    Ok(out)
-}
-
-#[tauri::command]
-async fn tool_compress(input: String, quality: u8, target_bytes: Option<u64>) -> Result<CompressResultDto, String> {
-    let i = input.clone();
-    let res = tauri::async_runtime::spawn_blocking(move || {
-        droparc_engine::imgtools::compress_image(&PathBuf::from(input), quality, target_bytes)
-    })
-    .await
-    .map_err(|e| e.to_string())??;
-    record_history(&i, &format!("Compress (-{}%)", res.saved_percent), &res.path);
-    Ok(CompressResultDto {
-        path: res.path,
-        before_bytes: res.before_bytes,
-        after_bytes: res.after_bytes,
-        saved_percent: res.saved_percent,
-    })
-}
-
-#[tauri::command]
-fn tool_read_metadata(input: String) -> Result<Vec<MetaEntryDto>, String> {
-    droparc_engine::imgtools::read_metadata(&PathBuf::from(input)).map(|v| {
-        v.into_iter()
-            .map(|m| MetaEntryDto { key: m.key, value: m.value })
-            .collect()
-    })
-}
-
-#[tauri::command]
-async fn tool_strip_metadata(input: String, keys: Option<Vec<String>>) -> Result<String, String> {
-    let i = input.clone();
-    let out = tauri::async_runtime::spawn_blocking(move || {
-        droparc_engine::imgtools::strip_metadata(&PathBuf::from(input), keys)
-            .map(|p| p.display().to_string())
-    })
-    .await
-    .map_err(|e| e.to_string())??;
-    record_history(&i, "Strip Metadata", &out);
-    Ok(out)
-}
-
-#[tauri::command]
-async fn tool_redact(input: String, rects: Vec<RedactRectDto>) -> Result<String, String> {
-    let i = input.clone();
-    let conv: Vec<droparc_engine::imgtools::RedactRect> = rects
-        .into_iter()
-        .map(|r| droparc_engine::imgtools::RedactRect {
-            x: r.x,
-            y: r.y,
-            w: r.w,
-            h: r.h,
-            mode: r.mode,
-        })
-        .collect();
-    let out = tauri::async_runtime::spawn_blocking(move || {
-        droparc_engine::imgtools::redact_image(&PathBuf::from(input), &conv)
-            .map(|p| p.display().to_string())
-    })
-    .await
-    .map_err(|e| e.to_string())??;
-    record_history(&i, "Redact", &out);
-    Ok(out)
-}
-
-#[tauri::command]
-async fn tool_edit(input: String, opts: EditOptionsDto) -> Result<String, String> {
-    let i = input.clone();
-    let out = tauri::async_runtime::spawn_blocking(move || {
-        droparc_engine::imgtools::edit_image(
-            &PathBuf::from(input),
-            &droparc_engine::imgtools::EditOptions {
-                rotate_deg: opts.rotate_deg,
-                flip_h: opts.flip_h,
-                flip_v: opts.flip_v,
-                resize_w: opts.resize_w,
-                resize_h: opts.resize_h,
-                brightness: opts.brightness,
-                contrast: opts.contrast,
-                saturation: opts.saturation,
-            },
-        )
-        .map(|p| p.display().to_string())
-    })
-    .await
-    .map_err(|e| e.to_string())??;
-    record_history(&i, "Edit", &out);
-    Ok(out)
-}
-
-#[tauri::command]
-async fn tool_save_annotated(input: String, png_bytes: Vec<u8>) -> Result<String, String> {
-    let i = input.clone();
-    let out = tauri::async_runtime::spawn_blocking(move || {
-        droparc_engine::imgtools::save_annotated(&PathBuf::from(input), &png_bytes)
-            .map(|p| p.display().to_string())
-    })
-    .await
-    .map_err(|e| e.to_string())??;
-    record_history(&i, "Annotate", &out);
-    Ok(out)
-}
-
-#[tauri::command]
-fn get_pending_tool() -> Option<(String, String)> {
-    PENDING_TOOL.lock().ok().and_then(|g| g.clone())
-}
-
-#[tauri::command]
-fn open_tool_window(app: tauri::AppHandle, tool: String, path: String) -> Result<(), String> {
-    if let Ok(mut g) = PENDING_TOOL.lock() {
-        *g = Some((tool.clone(), path.clone()));
-    }
-    if let Some(w) = app.get_webview_window("tool") {
-        let _ = w.set_title(&format!("DropArc — {}", tool.to_uppercase()));
-        let _ = w.emit("tool-load", serde_json::json!({ "tool": tool, "path": path }));
-        let _ = w.show();
-        let _ = w.set_focus();
-        return Ok(());
-    }
-    let w = tauri::WebviewWindowBuilder::new(&app, "tool", tauri::WebviewUrl::App("index.html".into()))
-        .title(format!("DropArc — {}", tool.to_uppercase()))
-        .inner_size(680.0, 640.0)
-        .min_inner_size(480.0, 480.0)
-        .center()
-        .build()
-        .map_err(|e| e.to_string())?;
-    let _ = w.emit("tool-load", serde_json::json!({ "tool": tool, "path": path }));
-    Ok(())
-}
-
-
-
-// ---- Offline image preview helper & PDF Tools ------------------------------------------------------------
-
-fn encode_base64(data: &[u8]) -> String {
-    const TABLE: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
-    let mut out = String::with_capacity((data.len() + 2) / 3 * 4);
-    for chunk in data.chunks(3) {
-        let n = ((chunk[0] as u32) << 16)
-            | ((*chunk.get(1).unwrap_or(&0) as u32) << 8)
-            | (*chunk.get(2).unwrap_or(&0) as u32);
-        out.push(TABLE[((n >> 18) & 63) as usize] as char);
-        out.push(TABLE[((n >> 12) & 63) as usize] as char);
-        out.push(if chunk.len() > 1 { TABLE[((n >> 6) & 63) as usize] as char } else { '=' });
-        out.push(if chunk.len() > 2 { TABLE[(n & 63) as usize] as char } else { '=' });
-    }
-    out
-}
-
-
-#[tauri::command]
-fn pick_file(filter: String) -> Result<Option<String>, String> {
-    #[cfg(windows)]
-    {
-        let win_filter = match filter.as_str() {
-            "pdf" => "PDF files (*.pdf)|*.pdf|All files (*.*)|*.*",
-            "image" => "Images (*.png;*.jpg;*.jpeg;*.webp;*.bmp;*.tiff;*.gif)|*.png;*.jpg;*.jpeg;*.webp;*.bmp;*.tiff;*.gif|All files (*.*)|*.*",
-            _ => "All files (*.*)|*.*",
+        let img = engine::load_image(p)?;
+        let img = match max {
+            Some(m) => img.thumbnail(m, m),
+            None => img,
         };
-        let ps = format!(
-            "Add-Type -AssemblyName System.Windows.Forms;             $d = New-Object System.Windows.Forms.OpenFileDialog;             $d.Filter = '{win_filter}';             if ($d.ShowDialog() -eq 'OK') {{ Write-Output $d.FileName }}"
-        );
-        let out = std::process::Command::new("powershell.exe")
-            .args(["-NoProfile", "-STA", "-Command", &ps])
-            .output()
-            .map_err(|e| e.to_string())?;
-        let s = String::from_utf8_lossy(&out.stdout).trim().to_string();
-        return Ok(if s.is_empty() { None } else { Some(s) });
-    }
-    #[cfg(target_os = "macos")]
-    {
-        let out = std::process::Command::new("osascript")
-            .args(["-e", "POSIX path of (choose file)"])
-            .output()
-            .map_err(|e| e.to_string())?;
-        let s = String::from_utf8_lossy(&out.stdout).trim().to_string();
-        return Ok(if s.is_empty() { None } else { Some(s) });
-    }
-    #[cfg(all(not(windows), not(target_os = "macos")))]
-    {
-        let _ = filter;
-        Err("File picker is only wired on Windows and macOS".into())
-    }
-}
-
-#[tauri::command]
-fn read_image_data_url(path: String) -> Result<String, String> {
-    let pb = PathBuf::from(&path);
-    let bytes = std::fs::read(&pb).map_err(|e| format!("Could not read image: {e}"))?;
-    let mime = match pb.extension().and_then(|e| e.to_str()).unwrap_or("").to_lowercase().as_str() {
-        "jpg" | "jpeg" => "image/jpeg",
-        "webp" => "image/webp",
-        "gif" => "image/gif",
-        "bmp" => "image/bmp",
-        "svg" => "image/svg+xml",
-        _ => "image/png",
-    };
-    Ok(format!("data:{mime};base64,{}", encode_base64(&bytes)))
-}
-
-#[tauri::command]
-fn pdf_info(path: String) -> Result<usize, String> {
-    droparc_engine::pdftools::pdf_page_count(&PathBuf::from(path))
-}
-
-#[tauri::command]
-async fn pdf_preview(path: String, page_idx: usize) -> Result<String, String> {
-    let png = tauri::async_runtime::spawn_blocking(move || {
-        droparc_engine::pdftools::pdf_preview_png(&PathBuf::from(path), page_idx)
+        let meta = std::fs::metadata(p).ok().and_then(|m| m.modified().ok());
+        use std::hash::{Hash, Hasher};
+        let mut h = std::collections::hash_map::DefaultHasher::new();
+        (&path, meta, max).hash(&mut h);
+        let dir = std::env::temp_dir().join("droparc-preview");
+        std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
+        let out = dir.join(format!("{:x}.png", h.finish()));
+        if !out.is_file() {
+            std::fs::write(&out, engine::imgtools::encode(&img, engine::PNG, 90)?).map_err(|e| e.to_string())?;
+        }
+        let s = out.display().to_string();
+        windows::allow(&app, &s);
+        Ok(s)
     })
     .await
-    .map_err(|e| e.to_string())??;
-    Ok(format!("data:image/png;base64,{}", encode_base64(&png)))
+    .map_err(|e| e.to_string())?
 }
 
 #[tauri::command]
-async fn pdf_rotate(path: String, degrees: i32, page_indices: Vec<usize>) -> Result<String, String> {
-    let i = path.clone();
-    let out = tauri::async_runtime::spawn_blocking(move || {
-        droparc_engine::pdftools::pdf_rotate(&PathBuf::from(path), degrees, &page_indices)
-            .map(|p| p.display().to_string())
-    })
-    .await
-    .map_err(|e| e.to_string())??;
-    record_history(&i, &format!("PDF Rotate {degrees}°"), &out);
-    Ok(out)
+async fn pdf_pages(path: String) -> Result<usize, String> {
+    engine::pdftools::page_count(Path::new(&path))
+}
+
+/// One page as JPEG bytes.
+#[tauri::command]
+async fn pdf_page(path: String, page: usize, width: u32) -> Result<tauri::ipc::Response, String> {
+    let b = tauri::async_runtime::spawn_blocking(move || engine::pdftools::page_jpeg(Path::new(&path), page, width.min(2400))).await.map_err(|e| e.to_string())??;
+    Ok(tauri::ipc::Response::new(b))
+}
+
+#[derive(Serialize)]
+struct MediaInfo {
+    duration: f64,
+    width: u32,
+    height: u32,
+    has_video: bool,
+    has_audio: bool,
 }
 
 #[tauri::command]
-async fn pdf_crop(path: String, ratio: String, apply_all: bool, page_idx: usize) -> Result<String, String> {
-    let i = path.clone();
-    let r_lbl = ratio.clone();
-    let out = tauri::async_runtime::spawn_blocking(move || {
-        droparc_engine::pdftools::pdf_crop_ratio(&PathBuf::from(path), &ratio, apply_all, page_idx)
-            .map(|p| p.display().to_string())
-    })
-    .await
-    .map_err(|e| e.to_string())??;
-    record_history(&i, &format!("PDF Crop {r_lbl}"), &out);
-    Ok(out)
+async fn media_info(path: String) -> Result<MediaInfo, String> {
+    let p = tauri::async_runtime::spawn_blocking(move || engine::media::probe(Path::new(&path))).await.map_err(|e| e.to_string())??;
+    Ok(MediaInfo { duration: p.duration, width: p.width, height: p.height, has_video: p.has_video, has_audio: p.has_audio })
 }
 
 #[tauri::command]
-async fn pdf_reorder(path: String, order: Vec<usize>) -> Result<String, String> {
-    let i = path.clone();
-    let out = tauri::async_runtime::spawn_blocking(move || {
-        droparc_engine::pdftools::pdf_reorder(&PathBuf::from(path), &order)
-            .map(|p| p.display().to_string())
-    })
-    .await
-    .map_err(|e| e.to_string())??;
-    record_history(&i, "PDF Reorder/Delete", &out);
-    Ok(out)
+async fn metadata(path: String) -> Result<Vec<(String, String)>, String> {
+    Ok(engine::imgtools::read_metadata(Path::new(&path))?.into_iter().map(|m| (m.key, m.value)).collect())
+}
+
+// ---- File and system actions ------------------------------------------------------------------------------
+
+#[tauri::command]
+async fn copy_text(text: String) -> Result<(), String> {
+    clip::set_text(&text)
 }
 
 #[tauri::command]
-async fn pdf_split(path: String) -> Result<Vec<String>, String> {
-    let i = path.clone();
-    let outs = tauri::async_runtime::spawn_blocking(move || {
-        droparc_engine::pdftools::pdf_split(&PathBuf::from(path))
-            .map(|v| v.into_iter().map(|p| p.display().to_string()).collect::<Vec<_>>())
-    })
-    .await
-    .map_err(|e| e.to_string())??;
-    if let Some(f) = outs.first() {
-        record_history(&i, &format!("PDF Split ({} pages)", outs.len()), f);
-    }
-    Ok(outs)
+async fn copy_files(paths: Vec<String>) -> Result<(), String> {
+    clip::set_files(&paths)
 }
 
 #[tauri::command]
-async fn pdf_merge(paths: Vec<String>) -> Result<String, String> {
-    let first = paths.first().cloned().unwrap_or_default();
-    let out = tauri::async_runtime::spawn_blocking(move || {
-        let pbs: Vec<PathBuf> = paths.into_iter().map(PathBuf::from).collect();
-        droparc_engine::pdftools::pdf_merge(&pbs).map(|p| p.display().to_string())
-    })
-    .await
-    .map_err(|e| e.to_string())??;
-    record_history(&first, "PDF Merge", &out);
-    Ok(out)
-}
-
-
-#[derive(serde::Serialize)]
-struct PdfCompressDto {
-    path: String,
-    before_bytes: u64,
-    after_bytes: u64,
-    saved_percent: f32,
+fn clipboard_items() -> Vec<String> {
+    clip::history()
 }
 
 #[tauri::command]
-async fn pdf_compress(path: String, quality: Option<u8>, scale: Option<f32>) -> Result<PdfCompressDto, String> {
-    let i = path.clone();
-    let q = quality.unwrap_or(68);
-    let sc = scale.unwrap_or(1.25);
-    let res = tauri::async_runtime::spawn_blocking(move || {
-        droparc_engine::pdftools::pdf_compress(&PathBuf::from(path), q, sc)
-    })
-    .await
-    .map_err(|e| e.to_string())??;
-    let out_str = res.path.display().to_string();
-    record_history(&i, "pdf:compress", &out_str);
-    Ok(PdfCompressDto {
-        path: out_str,
-        before_bytes: res.before_bytes,
-        after_bytes: res.after_bytes,
-        saved_percent: res.saved_percent,
-    })
+fn clipboard_clear() {
+    clip::clear()
 }
-
-#[tauri::command]
-async fn pdf_redact(path: String, page_idx: usize, rects: Vec<RedactRectDto>) -> Result<String, String> {
-    let i = path.clone();
-    let conv: Vec<(u32, u32, u32, u32)> = rects.into_iter().map(|r| (r.x, r.y, r.w, r.h)).collect();
-    let out = tauri::async_runtime::spawn_blocking(move || {
-        droparc_engine::pdftools::pdf_redact(&PathBuf::from(path), page_idx, &conv)
-            .map(|p| p.display().to_string())
-    })
-    .await
-    .map_err(|e| e.to_string())??;
-    record_history(&i, "PDF Redact", &out);
-    Ok(out)
-}
-
-// ---- File Actions (Share, Float, Copy, Move, Copy Path, Terminal) ----------------------------------------
 
 #[tauri::command]
 fn open_terminal(path: String) -> Result<(), String> {
-    let p = PathBuf::from(path);
-    let dir = if p.is_dir() { p } else { p.parent().map(|d| d.to_path_buf()).ok_or("No parent folder")? };
-    #[cfg(windows)]
-    {
-        use std::os::windows::process::CommandExt;
-        if std::process::Command::new("wt.exe").arg("-d").arg(&dir).spawn().is_ok() {
-            return Ok(());
-        }
-        std::process::Command::new("cmd.exe")
-            .current_dir(&dir)
-            .creation_flags(0x0000_0010)
-            .spawn()
-            .map(|_| ())
-            .map_err(|e| e.to_string())
-    }
-    #[cfg(target_os = "macos")]
-    {
-        let s = load_settings();
-        let app_name = if s.terminal_app == "iterm" { "iTerm" } else { "Terminal" };
-        std::process::Command::new("open")
-            .arg("-a")
-            .arg(app_name)
-            .arg(&dir)
-            .spawn()
-            .map(|_| ())
-            .map_err(|e| e.to_string())
-    }
-    #[cfg(all(not(windows), not(target_os = "macos")))]
-    {
-        let _ = dir;
-        Err("Open Terminal is only supported on Windows and macOS".into())
-    }
+    system::open_terminal(Path::new(&path))
 }
 
 #[tauri::command]
-fn action_copy_path(paths: Vec<String>) -> Result<(), String> {
-    let joined = paths.join("\n");
-    #[cfg(windows)]
-    {
-        use std::io::Write;
-        let mut child = std::process::Command::new("clip.exe")
-            .stdin(std::process::Stdio::piped())
-            .spawn()
-            .map_err(|e| e.to_string())?;
-        if let Some(mut stdin) = child.stdin.take() {
-            stdin.write_all(joined.as_bytes()).map_err(|e| e.to_string())?;
-        }
-        let _ = child.wait();
-        return Ok(());
-    }
-    #[cfg(target_os = "macos")]
-    {
-        use std::io::Write;
-        let mut child = std::process::Command::new("pbcopy")
-            .stdin(std::process::Stdio::piped())
-            .spawn()
-            .map_err(|e| e.to_string())?;
-        if let Some(mut stdin) = child.stdin.take() {
-            stdin.write_all(joined.as_bytes()).map_err(|e| e.to_string())?;
-        }
-        let _ = child.wait();
-        return Ok(());
-    }
-    #[cfg(all(not(windows), not(target_os = "macos")))]
-    {
-        let _ = joined;
-        Err("Clipboard copy is only wired on Windows and macOS".into())
-    }
+fn reveal(path: String) -> Result<(), String> {
+    system::reveal(Path::new(&path))
 }
 
 #[tauri::command]
-fn action_copy_files(paths: Vec<String>) -> Result<(), String> {
-    #[cfg(windows)]
-    {
-        let list = paths
-            .iter()
-            .map(|p| format!("'{}'", p.replace('\'', "''")))
-            .collect::<Vec<_>>()
-            .join(",");
-        let cmd = format!("Set-Clipboard -Path @({list})");
-        std::process::Command::new("powershell.exe")
-            .args(["-NoProfile", "-Command", &cmd])
-            .status()
-            .map_err(|e| e.to_string())?;
-        return Ok(());
+async fn share_files(app: AppHandle, paths: Vec<String>) -> Result<(), String> {
+    if paths.is_empty() {
+        return Err("Nothing to share".into());
     }
-    #[cfg(target_os = "macos")]
-    {
-        let script = paths
-            .iter()
-            .map(|p| format!("POSIX file \"{}\"", p.replace('"', "\\\"")))
-            .collect::<Vec<_>>()
-            .join(", ");
-        let apple = format!("set the clipboard to {{{script}}}");
-        std::process::Command::new("osascript")
-            .args(["-e", &apple])
-            .status()
-            .map_err(|e| e.to_string())?;
-        return Ok(());
-    }
-    #[cfg(all(not(windows), not(target_os = "macos")))]
-    {
-        let _ = paths;
-        Err("File clipboard copy is only wired on Windows and macOS".into())
-    }
+    // The share window attaches to one of our own, so bring the app forward first.
+    windows::show_main(&app);
+    let w = app.get_webview_window("main").ok_or("DropArc's window isn't open")?;
+    let (tx, rx) = std::sync::mpsc::channel();
+    let w2 = w.clone();
+    w.run_on_main_thread(move || {
+        let _ = tx.send(w2.hwnd().map_err(|e| e.to_string()).and_then(|h| share::show(h.0 as _, paths).map_err(|e| e.message().to_string())));
+    })
+    .map_err(|e| e.to_string())?;
+    rx.recv_timeout(Duration::from_secs(5)).map_err(|_| "The share window didn't open")?
 }
 
 #[tauri::command]
-fn action_share(paths: Vec<String>) -> Result<(), String> {
-    let first = paths.first().ok_or("No files selected")?;
-    #[cfg(windows)]
-    {
-        // Opens Explorer selecting the file so the native Windows Share sheet is immediately available.
-        std::process::Command::new("explorer.exe")
-            .arg(format!("/select,{first}"))
-            .spawn()
-            .map(|_| ())
-            .map_err(|e| e.to_string())
-    }
-    #[cfg(target_os = "macos")]
-    {
-        // Reveals file(s) in Finder; native NSSharingServicePicker / AirDrop attaches in macOS shim.
-        std::process::Command::new("open")
-            .arg("-R")
-            .arg(first)
-            .spawn()
-            .map(|_| ())
-            .map_err(|e| e.to_string())
-    }
-    #[cfg(all(not(windows), not(target_os = "macos")))]
-    {
-        let _ = first;
-        Err("Native share sheet is only available on Windows and macOS".into())
-    }
-}
-
-#[tauri::command]
-fn action_move_files(paths: Vec<String>, dest_dir: String) -> Result<Vec<String>, String> {
-    let dest = PathBuf::from(&dest_dir);
-    if !dest.is_dir() {
-        return Err(format!("Destination folder does not exist: {dest_dir}"));
-    }
-    let mut moved = Vec::new();
-    for p in paths {
-        let src = PathBuf::from(&p);
-        let name = src.file_name().ok_or("Invalid file name")?;
-        let mut target = dest.join(name);
-        if target.exists() {
-            let stem = src.file_stem().and_then(|s| s.to_str()).unwrap_or("file");
-            let ext = src.extension().and_then(|s| s.to_str()).unwrap_or("");
-            for n in 1..1000 {
-                let candidate = if ext.is_empty() {
-                    format!("{stem} ({n})")
-                } else {
-                    format!("{stem} ({n}).{ext}")
-                };
-                let cpath = dest.join(candidate);
-                if !cpath.exists() {
-                    target = cpath;
-                    break;
-                }
-            }
-        }
-        std::fs::rename(&src, &target).map_err(|e| format!("Move failed: {e}"))?;
-        moved.push(target.display().to_string());
-    }
-    Ok(moved)
-}
-
-// ---- Float Shelf -----------------------------------------------------------------------------------------
-
-#[tauri::command]
-fn shelf_add(app: tauri::AppHandle, paths: Vec<String>) -> Vec<String> {
-    let mut items = SHELF.lock().unwrap();
-    for p in paths {
-        if !items.contains(&p) {
-            items.push(p);
-        }
-    }
-    let snapshot = items.clone();
-    drop(items);
-    if let Some(w) = app.get_webview_window("shelf") {
-        let _ = w.emit("shelf-update", &snapshot);
-        let _ = w.show();
-    }
-    snapshot
-}
-
-#[tauri::command]
-fn shelf_get() -> Vec<String> {
-    SHELF.lock().unwrap().clone()
-}
-
-#[tauri::command]
-fn shelf_remove(app: tauri::AppHandle, path: String) -> Vec<String> {
-    let mut items = SHELF.lock().unwrap();
-    items.retain(|x| x != &path);
-    let snapshot = items.clone();
-    drop(items);
-    if let Some(w) = app.get_webview_window("shelf") {
-        let _ = w.emit("shelf-update", &snapshot);
-        if snapshot.is_empty() {
-            let _ = w.hide();
-        }
-    }
-    snapshot
-}
-
-#[tauri::command]
-fn shelf_clear(app: tauri::AppHandle) {
-    SHELF.lock().unwrap().clear();
-    if let Some(w) = app.get_webview_window("shelf") {
-        let _ = w.emit("shelf-update", Vec::<String>::new());
+async fn system_action(app: AppHandle, id: String) -> Result<(), String> {
+    if let Some(w) = app.get_webview_window("panel") {
+        // Give the keyboard back to the previous app before pressing its keys.
         let _ = w.hide();
+        tokio_sleep(120).await;
     }
+    system::run(&id)
+}
+
+async fn tokio_sleep(ms: u64) {
+    let _ = tauri::async_runtime::spawn_blocking(move || std::thread::sleep(Duration::from_millis(ms))).await;
+}
+
+#[derive(Serialize)]
+struct SystemState {
+    awake: bool,
+    dark: bool,
+    clipboard: bool,
 }
 
 #[tauri::command]
-fn show_shelf(app: tauri::AppHandle) {
-    if let Some(w) = app.get_webview_window("shelf") {
-        let _ = w.show();
-        let _ = w.set_focus();
-    }
+fn system_state() -> SystemState {
+    SystemState { awake: system::is_awake(), dark: system::is_dark(), clipboard: settings::get().clipboard_history }
 }
 
-// ---- Settings, packaging & overlay helpers ---------------------------------------------------------------
+// ---- Settings, setup and log ------------------------------------------------------------------------------
 
 #[tauri::command]
 fn get_settings() -> Settings {
-    load_settings()
+    settings::get()
 }
 
+/// Saves settings. Fails, keeping the old ones, when a shortcut is already used by another app.
 #[tauri::command]
-fn save_settings(settings: Settings) -> Result<(), String> {
-    persist_settings(&settings)?;
-    #[cfg(windows)]
-    apply_keys_to_hook(&settings);
+async fn save_settings(app: AppHandle, settings: Settings) -> Result<(), String> {
+    let old = settings::get();
+    if (&old.panel_shortcut, &old.sticker_shortcut) != (&settings.panel_shortcut, &settings.sticker_shortcut) {
+        if let Err(e) = register_shortcuts(&app, &settings) {
+            let _ = register_shortcuts(&app, &old);
+            return Err(e);
+        }
+    }
+    settings::set(settings.clone())?;
+    let _ = app.emit("settings", settings);
     Ok(())
 }
 
 #[tauri::command]
-fn macos_accessibility_ok() -> bool {
-    #[cfg(target_os = "macos")]
-    {
-        return overlay_macos::accessibility_trusted();
-    }
-    #[cfg(not(target_os = "macos"))]
-    true
+fn get_history() -> Vec<settings::HistoryItem> {
+    settings::history()
 }
 
 #[tauri::command]
-fn open_accessibility_settings() {
-    #[cfg(target_os = "macos")]
-    overlay_macos::request_accessibility();
+fn clear_history() {
+    settings::clear_history()
+}
+
+/// Opens a folder with sample files, for the "try it" step of the setup guide.
+#[tauri::command]
+async fn open_practice() -> Result<(), String> {
+    let dir = logfile::data_dir().join("Practice");
+    std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
+    let md = dir.join("Try me.md");
+    if !md.exists() {
+        std::fs::write(&md, "# Hello from DropArc\n\nDrag this file, tap Shift, and drop it on PDF.\n").map_err(|e| e.to_string())?;
+    }
+    let png = dir.join("Try me.png");
+    if !png.exists() {
+        std::fs::write(&png, include_bytes!("../icons/128x128@2x.png")).map_err(|e| e.to_string())?;
+    }
+    system::reveal(&md)
 }
 
 fn packaged() -> bool {
-    std::env::current_exe()
-        .map(|p| p.to_string_lossy().to_lowercase().contains("\\windowsapps\\"))
-        .unwrap_or(false)
+    std::env::current_exe().map(|p| p.to_string_lossy().to_lowercase().contains("\\windowsapps\\")).unwrap_or(false)
 }
 
-fn setup_marker() -> PathBuf {
-    logfile::data_dir().join("setup_done")
-}
-
+/// Store builds manage startup in Windows Settings instead of the registry.
 #[tauri::command]
 fn is_packaged() -> bool {
     packaged()
 }
 
 #[tauri::command]
-fn open_startup_settings() -> Result<(), String> {
-    #[cfg(windows)]
-    {
-        std::process::Command::new("explorer.exe")
-            .arg("ms-settings:startupapps")
-            .spawn()
-            .map(|_| ())
-            .map_err(|e| e.to_string())
-    }
-    #[cfg(not(windows))]
-    {
-        Err("Only available on Windows".into())
-    }
-}
-
-#[tauri::command]
-fn hide_main(app: tauri::AppHandle) {
-    if let Some(dir) = setup_marker().parent() {
-        let _ = std::fs::create_dir_all(dir);
-    }
-    let _ = std::fs::write(setup_marker(), b"1");
-    if let Some(w) = app.get_webview_window("main") {
-        let _ = w.hide();
-    }
-}
-
-#[tauri::command]
-fn overlay_entered() {
-    ENTERED.store(true, SeqCst);
-}
-
-#[tauri::command]
-fn overlay_busy(busy: bool) {
-    BUSY.store(busy, SeqCst);
-}
-
-
-#[tauri::command]
-fn overlay_log(msg: String) {
-    log(&format!("[stage][ui] {msg}"));
-}
-
-#[tauri::command]
-fn read_log_tail() -> String {
-    let p = logfile::log_path();
-    let Ok(txt) = std::fs::read_to_string(&p) else {
-        return format!("No log file yet at {}", p.display());
+fn open_link(id: String) -> Result<(), String> {
+    let url = match id.as_str() {
+        "startup" => "ms-settings:startupapps",
+        "heic" => "ms-windows-store://pdp/?ProductId=9PMMSR1CGPWG",
+        "support" => "https://www.buymeacoffee.com/harssh",
+        _ => return Err("Unknown link".into()),
     };
-    let lines: Vec<&str> = txt.lines().collect();
-    let start = lines.len().saturating_sub(40);
-    lines[start..].join("\n")
+    std::process::Command::new("explorer.exe").arg(url).spawn().map(|_| ()).map_err(|e| e.to_string())
 }
 
 #[tauri::command]
-fn show_test_wheel(app: tauri::AppHandle) -> Result<(), String> {
-    let w = app.get_webview_window("overlay").ok_or("Overlay window missing")?;
-    BUSY.store(true, SeqCst);
-    let _ = w.emit("overlay-test", "sample.pdf");
-    #[cfg(windows)]
-    {
-        let h = w.hwnd().map_err(|e| e.to_string())?;
-        let size = w.outer_size().map(|s| s.width.max(260) as i32).unwrap_or(340);
-        overlay::prepare(h.0 as _);
-        overlay::show_centered(h.0 as _, size);
-    }
-    #[cfg(not(windows))]
-    {
-        let _ = w.center();
-        let _ = w.show();
-    }
-    log("[stage] test wheel opened without dragging");
-    Ok(())
+fn panel_hold(on: bool) {
+    PANEL_HOLD.store(on, Relaxed);
 }
 
 #[tauri::command]
-fn log_location() -> String {
-    logfile::log_path().display().to_string()
+async fn open_main(app: AppHandle) {
+    windows::show_main(&app);
 }
 
 #[tauri::command]
-fn hide_overlay(app: tauri::AppHandle) {
-    BUSY.store(false, SeqCst);
-    park_overlay(&app);
+fn read_log() -> String {
+    let t = std::fs::read_to_string(logfile::log_path()).unwrap_or_else(|_| "The log is empty.".into());
+    let l: Vec<&str> = t.lines().collect();
+    format!("{}\n\n{}", logfile::log_path().display(), l[l.len().saturating_sub(60)..].join("\n"))
 }
 
-fn park_overlay(_app: &tauri::AppHandle) {
-    #[cfg(windows)]
-    {
-        if let Some(w) = _app.get_webview_window("overlay") {
-            if let Ok(h) = w.hwnd() {
-                overlay::park(h.0 as _);
-            }
-        }
+// ---- The wheel --------------------------------------------------------------------------------------------
+
+#[tauri::command]
+fn wheel_entered() {
+    WHEEL_ENTERED.store(true, Relaxed);
+}
+
+#[tauri::command]
+fn wheel_busy() {
+    WHEEL_BUSY.store(true, Relaxed);
+}
+
+#[tauri::command]
+fn wheel_hide(app: AppHandle) {
+    WHEEL_BUSY.store(false, Relaxed);
+    park(&app);
+}
+
+/// Hides the wheel and clears it, so the next one never shows old content.
+fn close(app: &AppHandle) {
+    park(app);
+    let _ = app.emit_to("wheel", "wheel-closed", ());
+}
+
+fn wheel(app: &AppHandle) -> Option<(tauri::WebviewWindow, *mut std::ffi::c_void)> {
+    let w = app.get_webview_window("wheel")?;
+    let h = w.hwnd().ok()?.0 as _;
+    Some((w, h))
+}
+
+/// Keeps the wheel off screen instead of hidden, so it is ready to receive a drag at once.
+fn park(app: &AppHandle) {
+    if let Some((_, h)) = wheel(app) {
+        hook::park(h);
     }
 }
 
-fn show_main(app: &tauri::AppHandle) {
-    if let Some(w) = app.get_webview_window("main") {
-        let _ = w.show();
-        let _ = w.unminimize();
-        let _ = w.set_focus();
+/// Turns the wheel's window into a note at the bottom of the screen. The height is in CSS pixels.
+#[tauri::command]
+fn wheel_note(app: AppHandle, height: f32) {
+    if let Some((_, h)) = wheel(&app) {
+        WHEEL_BUSY.store(true, Relaxed);
+        hook::note(h, 380.0, height.clamp(40.0, 400.0));
     }
 }
 
-fn setup_tray(app: &tauri::App) -> tauri::Result<()> {
-    let open = MenuItem::with_id(app, "open", "Open DropArc", true, None::<&str>)?;
-    let shelf = MenuItem::with_id(app, "shelf", "Show Float Shelf", true, None::<&str>)?;
-    let quit = MenuItem::with_id(app, "quit", "Quit DropArc", true, None::<&str>)?;
-    let menu = Menu::with_items(app, &[&open, &shelf, &quit])?;
-    let mut tray = TrayIconBuilder::new()
-        .tooltip("DropArc: drag files, tap Shift (Convert) or Ctrl (Actions)")
-        .menu(&menu)
-        .show_menu_on_left_click(false)
-        .on_menu_event(|app, ev| match ev.id.as_ref() {
-            "open" => show_main(app),
-            "shelf" => show_shelf(app.clone()),
-            "quit" => app.exit(0),
-            _ => {}
-        })
-        .on_tray_icon_event(|tray, ev| {
-            if let TrayIconEvent::Click {
-                button: MouseButton::Left,
-                button_state: MouseButtonState::Up,
-                ..
-            } = ev
-            {
-                show_main(tray.app_handle());
-            }
-        });
-    if let Some(icon) = app.default_window_icon() {
-        tray = tray.icon(icon.clone());
-    }
-    #[cfg(target_os = "macos")]
-    {
-        tray = tray.icon_as_template(true);
-    }
-    tray.build(app)?;
-    Ok(())
+const WHEEL_SIZE: f32 = 360.0;
+
+#[derive(Clone, Serialize)]
+struct Open {
+    wheel: u8,
+    /// What is behind the wheel, as base64 RGBA
+    glass: String,
 }
 
-#[cfg(windows)]
-fn start_overlay(app: tauri::AppHandle) {
-    apply_keys_to_hook(&load_settings());
-    if let Some(w) = app.get_webview_window("overlay") {
-        if let Ok(h) = w.hwnd() {
-            overlay::prepare(h.0 as _);
-            overlay::park(h.0 as _);
-            log("overlay window ready (parked off-screen)");
-        }
+fn start_wheel(app: AppHandle) {
+    if let Some((_, h)) = wheel(&app) {
+        hook::prepare(h);
+        hook::park(h);
     }
     let (tx, rx) = std::sync::mpsc::channel();
-    overlay::start(tx);
+    hook::start(tx);
     std::thread::spawn(move || {
         for ev in rx {
-            let Some(w) = app.get_webview_window("overlay") else { continue };
+            let Some((w, h)) = wheel(&app) else { continue };
             match ev {
-                overlay::Ev::Show(x, y, mode) => {
-                    let Ok(h) = w.hwnd() else { continue };
-                    let size = w.outer_size().map(|s| s.width.max(260) as i32).unwrap_or(340);
-                    BUSY.store(false, SeqCst);
-                    ENTERED.store(false, SeqCst);
-                    let _ = w.emit("overlay-reset", mode.as_str());
-                    overlay::prepare(h.0 as _);
-                    overlay::show_at(h.0 as _, x, y, size);
-                    overlay::nudge();
-                    log(&format!("[stage] overlay shown ({}) at {x},{y} + nudge sent", mode.as_str()));
-                    // Staggered nudges so WebView2's IDropTarget attaches reliably after moving from (-32000,-32000).
-                    std::thread::spawn(|| {
-                        for delay_ms in [40u64, 90u64] {
-                            std::thread::sleep(std::time::Duration::from_millis(delay_ms));
-                            if !ENTERED.load(SeqCst) {
-                                overlay::nudge();
-                                log(&format!("[stage] retry nudge sent at +{delay_ms}ms"));
+                hook::Ev::Show(x, y, wheel) => {
+                    WHEEL_BUSY.store(false, Relaxed);
+                    WHEEL_ENTERED.store(false, Relaxed);
+                    let at = hook::place(x, y, WHEEL_SIZE);
+                    let _ = w.emit("wheel-open", Open { wheel, glass: engine::b64_encode(&hook::behind(at)) });
+                    hook::show(h, at);
+                    log(format!("wheel opened at {x},{y}"));
+                    // Windows only notices the new drop target when the mouse moves, so nudge it.
+                    hook::nudge();
+                    let app = app.clone();
+                    std::thread::spawn(move || {
+                        for wait in [40, 90, 200] {
+                            std::thread::sleep(Duration::from_millis(wait));
+                            if WHEEL_ENTERED.load(Relaxed) {
+                                return;
                             }
+                            hook::nudge();
                         }
-                        std::thread::sleep(std::time::Duration::from_millis(1050));
-                        if !ENTERED.load(SeqCst) {
-                            log("[stage][WARN] no drag-enter received within 1.2s after overlay shown");
+                        std::thread::sleep(Duration::from_millis(900));
+                        if !WHEEL_ENTERED.load(Relaxed) {
+                            // Nothing is being dragged, for example a selection box in Explorer.
+                            log("no file reached the wheel, closing it");
+                            close(&app);
                         }
                     });
                 }
-                overlay::Ev::ToggleMode => {
-                    let _ = w.emit("overlay-toggle-mode", ());
+                hook::Ev::Page(p) => drop(w.emit("wheel-page", p)),
+                hook::Ev::Cancel => {
+                    WHEEL_BUSY.store(false, Relaxed);
+                    close(&app);
                 }
-                overlay::Ev::Cancel => {
-                    BUSY.store(false, SeqCst);
-                    park_overlay(&app);
-                    log("overlay cancelled via Esc");
-                }
-                overlay::Ev::Release => {
+                hook::Ev::Release => {
                     let app = app.clone();
                     std::thread::spawn(move || {
-                        std::thread::sleep(std::time::Duration::from_millis(900));
-                        if !BUSY.load(SeqCst) {
-                            park_overlay(&app);
+                        // The drop itself arrives a moment after the button goes up.
+                        std::thread::sleep(Duration::from_millis(700));
+                        if !WHEEL_BUSY.load(Relaxed) {
+                            close(&app);
                         }
                     });
                 }
@@ -1119,98 +423,133 @@ fn start_overlay(app: tauri::AppHandle) {
     });
 }
 
-#[cfg_attr(mobile, tauri::mobile_entry_point)]
-pub fn run() {
-    log("DropArc starting");
-    let mut builder = tauri::Builder::default();
-    #[cfg(not(any(target_os = "android", target_os = "ios")))]
-    {
-        builder = builder.plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| show_main(app)));
-        builder = builder.plugin(tauri_plugin_autostart::init(
-            tauri_plugin_autostart::MacosLauncher::LaunchAgent,
-            Some(vec!["--hidden"]),
-        ));
+// ---- App shell --------------------------------------------------------------------------------------------
+
+fn register_shortcuts(app: &AppHandle, s: &Settings) -> Result<(), String> {
+    let g = app.global_shortcut();
+    let _ = g.unregister_all();
+    for (keys, panel) in [(&s.panel_shortcut, true), (&s.sticker_shortcut, false)] {
+        if keys.is_empty() {
+            continue;
+        }
+        g.on_shortcut(keys.as_str(), move |app, _, ev| {
+            if ev.state() == ShortcutState::Pressed {
+                let app = app.clone();
+                tauri::async_runtime::spawn(async move {
+                    let r = if panel { windows::toggle_panel(app).await } else { windows::stickers_mode(app, !windows::stickers_editing()).await };
+                    if let Err(e) = r {
+                        log(e);
+                    }
+                });
+            }
+        })
+        .map_err(|e| {
+            log(format!("shortcut {keys}: {e}"));
+            format!("{keys} can't be used. Another app may already have it.")
+        })?;
     }
-    builder
-        .setup(|app| {
-            if let Err(e) = setup_tray(app) {
-                log(&format!("tray failed: {e}"));
-            }
-            if std::env::args().any(|a| a == "--hidden") || (packaged() && setup_marker().exists()) {
-                if let Some(w) = app.get_webview_window("main") {
-                    let _ = w.hide();
+    Ok(())
+}
+
+fn tray(app: &tauri::App) -> tauri::Result<()> {
+    let item = |id: &str, text: &str| MenuItem::with_id(app, id, text, true, None::<&str>);
+    let menu = Menu::with_items(
+        app,
+        &[&item("open", "Open DropArc")?, &item("panel", "Quick panel")?, &item("shelf", "Floating files")?, &item("stickers", "Edit stickers")?, &PredefinedMenuItem::separator(app)?, &item("quit", "Quit")?],
+    )?;
+    let mut t = TrayIconBuilder::new()
+        .tooltip("DropArc")
+        .menu(&menu)
+        .show_menu_on_left_click(false)
+        .on_menu_event(|app, ev| {
+            let (app, id) = (app.clone(), ev.id.as_ref().to_string());
+            tauri::async_runtime::spawn(async move {
+                let r = match id.as_str() {
+                    "open" => Ok(windows::show_main(&app)),
+                    "panel" => windows::toggle_panel(app).await,
+                    "shelf" => windows::show_float(app).await,
+                    "stickers" => windows::stickers_mode(app, true).await,
+                    _ => Ok(app.exit(0)),
+                };
+                if let Err(e) = r {
+                    log(e);
                 }
+            });
+        })
+        .on_tray_icon_event(|t, ev| {
+            if let TrayIconEvent::Click { button: MouseButton::Left, button_state: MouseButtonState::Up, .. } = ev {
+                windows::show_main(t.app_handle());
             }
-            #[cfg(windows)]
-            start_overlay(app.handle().clone());
-            #[cfg(target_os = "macos")]
-            {
-                let (tx, _rx) = std::sync::mpsc::channel();
-                overlay_macos::start(tx);
+        });
+    if let Some(i) = app.default_window_icon() {
+        t = t.icon(i.clone());
+    }
+    t.build(app)?;
+    Ok(())
+}
+
+pub fn run() {
+    log(format!("DropArc {} starting", env!("CARGO_PKG_VERSION")));
+    let hidden = std::env::args().any(|a| a == "--hidden");
+    tauri::Builder::default()
+        .plugin(tauri_plugin_single_instance::init(|app, _, _| windows::show_main(app)))
+        .plugin(tauri_plugin_autostart::init(tauri_plugin_autostart::MacosLauncher::LaunchAgent, Some(vec!["--hidden"])))
+        .plugin(tauri_plugin_global_shortcut::Builder::new().build())
+        .plugin(tauri_plugin_dialog::init())
+        .plugin(tauri_plugin_drag::init())
+        .setup(move |app| {
+            settings::apply();
+            std::thread::spawn(|| {
+                engine::engines::refresh();
+                let _ = std::fs::remove_dir_all(std::env::temp_dir().join("droparc-preview"));
+            });
+            if let Err(e) = tray(app) {
+                log(format!("tray: {e}"));
             }
+            let h = app.handle().clone();
+            let _ = register_shortcuts(&h, &settings::get());
+            // Store builds can't pass --hidden at login, so they start in the tray once set up.
+            if !(hidden || packaged() && settings::get().welcomed) {
+                windows::show_main(&h);
+            }
+            start_wheel(h.clone());
+            tauri::async_runtime::spawn(async move {
+                let _ = windows::stickers_mode(h.clone(), false).await;
+                // Made ahead of time, so the first tool opens at once too.
+                tokio_sleep(1500).await;
+                let _ = windows::tool_window(&h);
+            });
             Ok(())
         })
-        .on_window_event(|w, e| {
-            if matches!(w.label(), "main" | "shelf" | "tool") {
-                if let tauri::WindowEvent::CloseRequested { api, .. } = e {
-                    api.prevent_close();
-                    let _ = w.hide();
-                }
+        .on_window_event(|w, e| match (w.label(), e) {
+            // Closing the main window leaves DropArc in the tray.
+            ("main", tauri::WindowEvent::CloseRequested { api, .. }) => {
+                api.prevent_close();
+                let _ = w.hide();
             }
+            // Kept hidden, so the next tool opens at once.
+            ("tool", tauri::WindowEvent::CloseRequested { api, .. }) => {
+                api.prevent_close();
+                let _ = w.hide();
+            }
+            ("panel", tauri::WindowEvent::Focused(false)) if !PANEL_HOLD.load(Relaxed) => drop(w.hide()),
+            _ => {}
         })
         .invoke_handler(tauri::generate_handler![
-            registry_info,
-            detect_engines,
-            targets_for,
-            targets_for_many,
-            convert_file,
-            undo_outputs,
-            tool_crop,
-            tool_add_bg,
-            tool_compress,
-            tool_read_metadata,
-            tool_strip_metadata,
-            tool_redact,
-            tool_edit,
-            tool_save_annotated,
-            get_pending_tool,
-            open_tool_window,
-            pick_file,
-            read_image_data_url,
-            pdf_info,
-            pdf_preview,
-            pdf_rotate,
-            pdf_crop,
-            pdf_reorder,
-            pdf_split,
-            pdf_merge,
-            pdf_redact,
-            pdf_compress,
-            open_terminal,
-            action_copy_path,
-            action_copy_files,
-            action_share,
-            action_move_files,
-            shelf_add,
-            shelf_get,
-            shelf_remove,
-            shelf_clear,
-            show_shelf,
-            get_settings,
-            save_settings,
-            macos_accessibility_ok,
-            open_accessibility_settings,
-            is_packaged,
-            open_startup_settings,
-            hide_main,
-            overlay_entered,
-            overlay_busy,
-            overlay_log,
-            read_log_tail,
-            show_test_wheel,
-            log_location,
-            hide_overlay,
+            inspect, helpers, install_helper, preview_image, pdf_pages, pdf_page, media_info, metadata,
+            jobs::run_op, jobs::cancel_op, jobs::undo_op, jobs::save_drawing,
+            copy_text, copy_files, clipboard_items, clipboard_clear, open_terminal, reveal, share_files, system_action, system_state,
+            get_settings, save_settings, get_history, clear_history, open_practice, is_packaged, open_link, open_main, panel_hold, read_log,
+            wheel_entered, wheel_busy, wheel_hide, wheel_note,
+            windows::open_tool, windows::tool_job, windows::show_float, windows::float_add, windows::float_size, windows::float_get, windows::float_remove,
+            windows::toggle_panel, windows::stickers_get, windows::stickers_save, windows::stickers_mode, windows::stickers_editing,
         ])
-        .run(tauri::generate_context!())
-        .expect("error while running DropArc");
+        .build(tauri::generate_context!())
+        .expect("DropArc could not start")
+        .run(|_, ev| {
+            // Keep running in the tray when every window is closed.
+            if let tauri::RunEvent::ExitRequested { api, code: None, .. } = ev {
+                api.prevent_exit();
+            }
+        });
 }

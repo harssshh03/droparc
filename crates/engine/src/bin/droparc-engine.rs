@@ -82,12 +82,14 @@ fn handle(line: &str) -> Result<String, String> {
         }
         "pdf_info" => {
             let input = json_str(line, "input").ok_or("missing 'input'")?;
-            let n = droparc_engine::pdftools::pdf_page_count(&PathBuf::from(input))?;
+            let n = droparc_engine::pdftools::page_count(&PathBuf::from(input))?;
             n.to_string()
         }
         "pdf_split" => {
             let input = json_str(line, "input").ok_or("missing 'input'")?;
-            let outs = droparc_engine::pdftools::pdf_split(&PathBuf::from(input))?;
+            let input = PathBuf::from(input);
+            let pages: Vec<Vec<usize>> = (0..droparc_engine::pdftools::page_count(&input)?).map(|i| vec![i]).collect();
+            let outs = droparc_engine::pdfedit::split(&input, &pages)?;
             let items: Vec<String> = outs.iter().map(|p| format!("\"{}\"", esc_json(&p.display().to_string()))).collect();
             format!("[{}]", items.join(","))
         }
@@ -100,7 +102,12 @@ fn handle(line: &str) -> Result<String, String> {
             let y = json_u32(line, "y").ok_or("missing 'y'")?;
             let w = json_u32(line, "w").ok_or("missing 'w'")?;
             let h = json_u32(line, "h").ok_or("missing 'h'")?;
-            let out = droparc_engine::pdftools::pdf_redact(&PathBuf::from(input), page, &[(x, y, w, h)])?;
+            // The caller measures in pixels of a 144 dpi page.
+            let input = PathBuf::from(input);
+            let img = droparc_engine::pdftools::render_page(&input, page, 2.0)?;
+            let (pw, ph) = (img.width() as f32, img.height() as f32);
+            let area = droparc_engine::pdftools::Box01 { page, x: x as f32 / pw, y: y as f32 / ph, w: w as f32 / pw, h: h as f32 / ph };
+            let out = droparc_engine::pdftools::redact(&input, &[area], |_| {})?;
             format!("\"{}\"", esc_json(&out.display().to_string()))
         }
         "img_crop" => {

@@ -1,26 +1,17 @@
 {
   "$schema": "../gen/schemas/desktop-schema.json",
   "identifier": "default",
-  "description": "Main, overlay, shelf, and tool windows: core IPC + autostart toggle. No shell, no fs, no network plugins.",
-  "windows": [
-    "main",
-    "overlay",
-    "shelf",
-    "tool"
-  ],
+  "description": "What DropArc's windows may do. No shell, file system or network access from the interface.",
+  "windows": ["main", "wheel", "tool", "float", "panel", "stickers"],
   "permissions": [
     "core:default",
-    "core:window:default",
-    "core:window:allow-close",
     "core:window:allow-hide",
-    "core:window:allow-show",
-    "core:window:allow-set-focus",
-    "core:event:default",
-    "core:event:allow-listen",
-    "core:event:allow-emit",
+    "core:window:allow-close",
+    "core:window:allow-start-dragging",
     "autostart:allow-enable",
     "autostart:allow-disable",
     "autostart:allow-is-enabled",
-    "core:window:allow-start-dragging"
+    "dialog:allow-open",
+    "drag:default"
   ]
 }
