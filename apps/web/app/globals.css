@@ -119,6 +119,21 @@
     /* Covers the hairline gaps browsers leave when the page is zoomed */
     box-shadow: 0 -2px 0 #fff, 0 1px 0 #fff;
   }
+  .file {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    padding: 8px 4px 7px;
+    border-radius: 12px;
+    font-size: 12px;
+    transition: background-color 0.12s;
+  }
+  .file:hover {
+    background: #ededf1;
+  }
+  .file[aria-pressed="true"] {
+    background: #e2e2e8;
+  }
   .key {
     display: inline-grid;
     place-items: center;
@@ -212,22 +227,6 @@
   stroke-width: 2;
 }
 
-/* The paper files in the format finder */
-.sheet {
-  display: block;
-  width: 100%;
-  font-family: var(--font-sans);
-  letter-spacing: -0.02em;
-}
-.sheet .paper {
-  fill: #fff;
-}
-.sheet .fold {
-  fill: #dcdce2;
-}
-.sheet text {
-  fill: var(--color-ink);
-}
 .pop {
   animation: pop 0.22s cubic-bezier(0.2, 0.9, 0.3, 1) both;
 }

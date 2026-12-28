@@ -3,6 +3,7 @@ import { useState } from "react";
 import { play } from "cuelume";
 import { FILE_ACTIONS, KINDS, targetsOf, type Slice } from "../lib/features";
 import { Disc } from "./disc";
+import { FileIcon } from "./file-icon";
 
 const WHEELS = [
   ["Shift", "Convert", "Change the format"],
@@ -26,10 +27,11 @@ export function TryIt() {
   return (
     <div className="panel grid items-center gap-8 p-4 md:grid-cols-[1fr_300px] md:gap-12 md:p-9">
       <div className="order-2 md:order-1">
-        <div role="group" aria-label="Kind of file" className="mb-4 flex flex-wrap gap-0.5">
+        <div role="group" aria-label="Which file" className="mb-5 grid grid-cols-3 gap-1 sm:grid-cols-5">
           {KINDS.map((k) => (
-            <button key={k.id} aria-pressed={k === kind} data-cuelume-select onClick={() => (setKind(k), setOver(0))} className="pick">
-              {k.name}
+            <button key={k.id} aria-pressed={k === kind} data-cuelume-select onClick={() => (setKind(k), setOver(0))} className="file">
+              <FileIcon format={k.file.split(".")[1].toUpperCase()} className="w-14" />
+              {k.file}
             </button>
           ))}
         </div>
