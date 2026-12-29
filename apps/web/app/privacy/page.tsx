@@ -51,7 +51,7 @@ export default function Privacy() {
 
           <section>
             <h2>Don't want to be counted?</h2>
-            <p>Databuddy skips you when your browser sends the Global Privacy Control signal. Firefox, Brave and DuckDuckGo have it built in. A content blocker stops both services, and the website works the same without them.</p>
+            <p>Neither service counts you when your browser sends the Global Privacy Control signal. Brave and DuckDuckGo send it by themselves, and in Firefox you can turn it on in the privacy settings. The website works the same either way.</p>
           </section>
 
           <section>
