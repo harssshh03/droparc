@@ -11,6 +11,7 @@ apps/desktop/msix/staging/
 apps/desktop/msix/*.msix
 
 # Design references and source pictures
-droparc-ref/
+film/intro2_ref.mp4
+film/source/
 examples/
 web-images/
