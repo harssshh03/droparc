@@ -1,72 +1,79 @@
+<div align="center">
+
+<img src="brand/logo.svg" width="72" alt="">
+
 # DropArc
 
-Click a file. Tap a key. Pick. Everything runs on your PC; nothing is uploaded.
+**Click a file. Tap a key. Pick.**
 
-For Windows 10 and 11. macOS comes later.
+Convert, crop, compress, sign and share files, right where they are.<br>
+Free for Windows 10 and 11. Nothing is uploaded.
 
-## Start
+[Website](https://droparc.vercel.app) · [Microsoft Store](https://apps.microsoft.com/detail/9P1T49TV1MCH)
 
-Install DropArc, open it, press **Start**. Then, in File Explorer or on the desktop, click a file (or select several) and tap a key:
+<a href="film/droparc-intro.mp4"><img src="film/droparc-intro.webp" width="860" alt="The DropArc film: the logo stays in the middle while the world around it changes, from a wax seal to a vault door, and then shows what the app does"></a>
+
+<sub>Click the film to watch it with sound.</sub>
+
+</div>
+
+## How it works
+
+Click a file in File Explorer or on the desktop, then tap a key. A wheel opens at the pointer.
 
 | Tap | Wheel |
 |---|---|
-| **Shift** | Convert: change the format |
-| **Ctrl** | Tools: crop, compress, sign and more |
-| **Alt** | Files: share, float, copy, move, zip |
+| **Shift** | **Convert** to another format |
+| **Ctrl** | **Tools** such as crop, compress and sign |
+| **Alt** | **Files**: share, float, copy, move, zip |
 
-The wheel opens at the pointer. Click a slice. Tap another key to switch wheels; tap the same key again, press Esc or click anywhere else to close it.
+Click a slice, and the new file appears next to the original, with Undo. Originals are never replaced.
 
-It also works in one move: start dragging a file, tap a key, and drop the file on a slice.
-
-A key counts only when it is tapped on its own, so Ctrl+C, Shift+click and Ctrl+scroll work as always.
-
-The new file appears next to the original, and a small note at the bottom of the screen shows it, with Undo.
-
-One more shortcut works anywhere: **Ctrl+Shift+Space** opens the quick panel. All keys can be changed in Settings.
-
-DropArc stays in the tray, next to the clock. Right-click its icon to quit. Video, audio and PowerPoint need a free helper program; DropArc offers to install it the first time you need it.
+You can also tap the key while you drag a file, and drop it on a slice. A key only counts when it is tapped on its own, so Ctrl+C and Shift+click work as always. All keys can be changed in Settings.
 
 ## What it does
 
-**Convert**
+- **Pictures**: compress (also to an exact size), crop, resize, rotate, annotate, remove or add a background, redact, remove location details, collage, copy text, read QR codes
+- **PDF**: sign and fill, merge, split, reorder, crop, compress, redact, add or remove a password, page numbers, make a scan searchable
+- **Video and audio**: compress, trim, split, join, change the speed, make a GIF, save or remove the sound
+- **Float**: a paperclip holds files on top of everything until you drop them where they belong
+- **Quick panel**: Ctrl+Shift+Space for clipboard history, screenshots, screen recording, a colour picker and more
+
+<details>
+<summary><b>All formats</b></summary>
+<br>
 
 | From | To |
 |---|---|
-| PNG, JPG, WEBP, HEIC*, AVIF*, SVG, BMP, TIFF, GIF, ICO | PNG, JPG, WEBP, PDF, GIF, BMP, TIFF, ICO, DOCX |
-| MP4, MOV, MKV, AVI, WEBM, M4V, WMV** | MP4, MOV, GIF, MP3, M4A, WAV |
-| M4A, MP3, WAV, AIFF, FLAC, OGG, OPUS, AAC, WMA** | MP3, M4A, WAV, AIFF, FLAC |
+| PNG, JPG, WEBP, HEIC¹, AVIF¹, SVG, BMP, TIFF, GIF, ICO | PNG, JPG, WEBP, PDF, GIF, BMP, TIFF, ICO, DOCX |
 | PDF | DOCX, PPTX, JPG, PNG, TXT, MD, EPUB |
 | DOCX, RTF, MD, TXT, HTML, EPUB | PDF, DOCX, TXT, MD, HTML, EPUB, PNG, JPG |
 | XLSX, XLSM, XLS, ODS, CSV, TSV | PDF, XLSX, ODS, CSV, TSV |
-| PPT, PPTX*** | PDF, PNG, JPG |
+| PPT, PPTX² | PDF, PNG, JPG |
+| MP4, MOV, MKV, AVI, WEBM, M4V, WMV³ | MP4, MOV, GIF, MP3, M4A, WAV |
+| M4A, MP3, WAV, AIFF, FLAC, OGG, OPUS, AAC, WMA³ | MP3, M4A, WAV, AIFF, FLAC |
 | SRT, VTT | SRT, VTT, TXT |
 | ZIP, TAR, GZ | ZIP, TAR, GZ |
 
-\* needs Microsoft's free codec from the Store. \** needs ffmpeg. \*** needs LibreOffice.
+¹ Needs Microsoft's free codec. ² Needs LibreOffice. ³ Needs ffmpeg.<br>
+All are free, and DropArc offers to install them the first time you need them.
 
-**Pictures**: compress (also to an exact size), crop, resize, rotate, light and colour, annotate, remove or add a background, redact, share safely (removes location and camera details), collage, many to one PDF, copy text, read QR codes.
+</details>
 
-**Video and audio**: compress to a size, trim, split, join, speed, crop, video to GIF, save frames, remove the sound, save the sound.
+<details>
+<summary><b>Good to know</b></summary>
+<br>
 
-**PDF**: merge, split, reorder, rotate and remove pages, crop, sign and fill, redact, compress, add or remove a password, page numbers, make a scan searchable, copy all text.
-
-**Files**: float (a paperclip holds the files on top of everything until you drag them where they belong), share, copy, copy path, move, copy to, zip, open a terminal. Anything DropArc makes or moves can be undone.
-
-**Quick panel**: clipboard history, screenshot, screen recording, colour picker, floating files, show desktop, emoji, keep awake, dark mode, focus, task view, mute, lock, music.
-
-New files are saved next to the original (or in a folder you choose) and never replace anything.
-
-## Limits worth knowing
-
-- PDF to Word and other text formats keeps the text, not the exact layout. PDF to PowerPoint puts each page on a slide as a picture. There is no PDF to Excel.
+- PDF to Word keeps the text, not the exact layout. PDF to PowerPoint puts each page on a slide as a picture. There is no PDF to Excel.
 - Remove background works on plain backdrops, not busy photos.
 - Redacting a PDF turns its pages into pictures, so nothing hidden can be copied out.
+- DropArc stays in the tray, next to the clock. Right-click its icon to quit.
+- The wheel doesn't open? Settings > Help > **Show log** should say that the mouse and keyboard hooks are installed. Windows hides drags that start in an app running as administrator.
+- macOS comes later.
 
-## If the wheel doesn't open
+</details>
 
-Open DropArc > Settings > Help > **Show log**. It should say the mouse and keyboard hooks are installed. Drags that start in an app running as administrator can't be seen by DropArc; that is a Windows rule.
-
-## For developers
+## Build it
 
 You need Node LTS, pnpm, Rust (rustup) and Visual Studio Build Tools with "Desktop development with C++".
 
@@ -78,7 +85,15 @@ pnpm test:engine       conversion and tool tests
 pnpm test:desktop      app backend tests
 ```
 
-- `crates/engine`: conversions and tools, no interface
-- `apps/desktop`: the app (Tauri 2, React). See its README.
-- `apps/web`: website
-- `brand`: the logo as a vector and as a 4096 px picture
+| Folder | What is in it |
+|---|---|
+| [`crates/engine`](crates/engine) | Conversions and tools, no interface |
+| [`apps/desktop`](apps/desktop) | The app: Tauri 2 and React |
+| [`apps/web`](apps/web) | The website |
+| [`brand`](brand), [`film`](film) | The logo and the film |
+
+[STATUS.md](STATUS.md) says what has been tested, and [TEST.md](TEST.md) how.
+
+## License
+
+[MIT](LICENSE). The bundled fonts and [`vendor/wry`](vendor/wry) keep their own licenses.
