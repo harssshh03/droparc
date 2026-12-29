@@ -120,6 +120,9 @@ export default function Home() {
 
       <footer className="flex flex-wrap items-center justify-center gap-x-6 gap-y-2 px-5 py-10 text-[13px] text-mute">
         <span>DropArc for Windows. macOS is coming later.</span>
+        <a href="/privacy" className="hover:text-ink" data-cuelume-navigate>
+          Privacy
+        </a>
         {env.NEXT_PUBLIC_REPO_URL && <a href={env.NEXT_PUBLIC_REPO_URL}>GitHub</a>}
       </footer>
     </>
