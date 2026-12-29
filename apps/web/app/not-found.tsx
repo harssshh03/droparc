@@ -1,3 +1,5 @@
+export const metadata = { title: "Page not found" };
+
 export default function NotFound() {
   return (
     <main className="grid min-h-screen place-items-center text-center">

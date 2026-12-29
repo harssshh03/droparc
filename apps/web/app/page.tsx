@@ -3,10 +3,11 @@ import { Finder } from "./finder";
 import HeroVideo from "./hero-video";
 import { SoundToggle } from "./sound";
 import { TryIt } from "./try";
+import { STORE_URL } from "../lib/site";
+
+export const metadata = { alternates: { canonical: "/" } };
 
 const env = process.env;
-const STORE_URL = env.NEXT_PUBLIC_STORE_URL || "https://apps.microsoft.com/detail/9P1T49TV1MCH";
-
 const COFFEE_URL = env.NEXT_PUBLIC_BUYMEACOFFEE_URL || "https://www.buymeacoffee.com/harssh";
 
 const faq: [string, string][] = [
