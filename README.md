@@ -69,7 +69,7 @@ All are free, and DropArc offers to install them the first time you need them.
 - Redacting a PDF turns its pages into pictures, so nothing hidden can be copied out.
 - DropArc stays in the tray, next to the clock. Right-click its icon to quit.
 - The wheel doesn't open? Settings > Help > **Show log** should say that the mouse and keyboard hooks are installed. Windows hides drags that start in an app running as administrator.
-- The website counts visits with [Databuddy](https://www.databuddy.cc), without cookies. The app sends nothing.
+- The app sends nothing. The website counts visits without cookies: [Privacy](https://droparc.vercel.app/privacy).
 - macOS comes later.
 
 </details>
