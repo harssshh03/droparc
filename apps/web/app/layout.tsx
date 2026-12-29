@@ -1,9 +1,9 @@
 import type { Metadata, Viewport } from "next";
 import { DatabuddyProvider } from "@databuddy/sdk/react";
-import { Analytics } from "@vercel/analytics/next";
 import { GeistSans } from "geist/font/sans";
 import { ABOUT, DATA, SITE, TITLE } from "../lib/site";
 import { Sound } from "./sound";
+import { Visits } from "./visits";
 import "./globals.css";
 
 export const metadata: Metadata = {
@@ -29,7 +29,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
         {children}
         {/* Visitor numbers for this website only, not for the app. What they record is on /privacy: keep that page true. */}
         <DatabuddyProvider clientId="eaad7bb4-d8e0-424a-ac39-aff391d44f30" autocapture={{ webVitals: true, errors: true, outgoingLinks: true }} />
-        <Analytics />
+        <Visits />
       </body>
     </html>
   );
